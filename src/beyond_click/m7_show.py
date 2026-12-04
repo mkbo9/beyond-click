@@ -35,12 +35,29 @@ VERDICT_STYLE = {
     "uninformative":  (GRAY, "circle-open"),
     "unreliable":     (GRAY, "x-open"),
 }
+# Text shown on the charts for each verdict (compare.csv keeps the original verdict values)
+VERDICT_TEXT = {
+    "more in top": "more in top",
+    "more in bottom": "more in bottom",
+    "unclear": "not proven (bar crosses 0)",
+    "uninformative": "not tested: too rare / too common",
+    "unreliable": "not tested: element unreliable",
+}
 
 
 def _chart_page(cfg, filename, title, intro, fig, side="", post_script=None):
-    """One Plotly chart inside a small HTML page: FAKE banner, title, short explanation, optional side panel."""
-    div = fig.to_html(full_html=False, include_plotlyjs="cdn", div_id="chart",   # cdn: page loads plotly.js online
-                      post_script=post_script, config={"displaylogo": False})
+    """Plotly chart(s) inside a small HTML page: FAKE banner, title, short explanation, optional side panel.
+
+    fig = one figure, or a list of (heading, text, figure) shown one below the other.
+    """
+    parts = fig if isinstance(fig, list) else [("", "", fig)]
+    divs = []
+    for i, (head, text, f) in enumerate(parts):
+        div = f.to_html(full_html=False, include_plotlyjs="cdn" if i == 0 else False,  # cdn: page loads plotly.js online
+                        div_id="chart" if i == 0 else f"chart{i}",
+                        post_script=post_script if i == 0 else None, config={"displaylogo": False})
+        divs.append((f"<h2>{html.escape(head)}</h2>" if head else "") + text + div)
+    div = "".join(divs)
     banner = f"<p style='background:#fde68a;padding:8px'><b>{_banner(cfg)}</b></p>" if _banner(cfg) else ""
     body = (f"<div style='display:flex;gap:16px;align-items:flex-start'><div style='flex:1;min-width:0'>{div}</div>{side}</div>"
             if side else div)
@@ -50,25 +67,60 @@ def _chart_page(cfg, filename, title, intro, fig, side="", post_script=None):
         encoding="utf-8")
 
 
+def aliases(cfg, handles) -> dict:
+    """Channel handle → ch01, ch02, … (order of the channel list; unknown handles get the next numbers)."""
+    order = [str(h).lower() for h in cfg.get("channels") or []]
+    hs = sorted(set(handles), key=lambda h: (order.index(h.lower()) if h.lower() in order else len(order), h))
+    return {h: f"ch{i + 1:02d}" for i, h in enumerate(hs)}
+
+
 def map_chart(cfg, d):
-    """Map: close points = thumbnails that look alike. + top, − bottom, gray dot middle. Hover/click shows the image."""
+    """Map: close points = thumbnails that look alike. Colour by top/bottom, by group or by channel (buttons).
+
+    Hover/click shows the image. Display only: the statistics use the groups, not this map.
+    """
     import plotly.graph_objects as go
-    fig = go.Figure()
-    styles = [("middle", GRAY, "circle", 6, "· middle"), ("bottom", ORANGE, "line-ew-open", 12, "− bottom"),
-              ("top", BLUE, "cross", 11, "+ top")]                       # drawn in this order: top/bottom on top
-    for lab, col, sym, size, name in styles:
-        s = d[d.label == lab]
+    from plotly.colors import qualitative
+    palette = qualitative.Dark24 + qualitative.Light24                   # enough distinct colours for groups/channels
+    alias = aliases(cfg, d.channel_handle.unique())
+    hover = ("<b>%{customdata[1]}</b><br>%{customdata[2]} (%{customdata[6]})<br>%{customdata[3]}"
+             "<br>ratio %{customdata[4]} · %{customdata[5]}<extra></extra>")
+
+    def points(s):
         src = [os.path.relpath(abs_path(cfg, p), cfg["out"]) for p in s.thumb_path]   # image path seen from outputs/
-        custom = list(zip(src, s.title.astype(str), s.channel.astype(str), s.group_name.astype(str),
-                          s.ratio.round(2), s.label))
-        fig.add_trace(go.Scatter(
-            x=s.map_x, y=s.map_y, mode="markers", name=name, customdata=custom,
-            marker=dict(color=col, symbol=sym, size=size, opacity=0.6 if lab == "middle" else 1,
-                        line=dict(width=3 if lab == "bottom" else 1, color=col)),
-            hovertemplate="<b>%{customdata[1]}</b><br>%{customdata[2]}<br>%{customdata[3]}"
-                          "<br>ratio %{customdata[4]} · %{customdata[5]}<extra></extra>"))
-    fig.update_layout(template="simple_white", height=650, margin=dict(l=10, r=10, t=10, b=10),
+        return list(zip(src, s.title.astype(str), s.channel.astype(str), s.group_name.astype(str),
+                        s.ratio.round(2), s.label, s.channel_handle.map(alias)))
+
+    # shape = top / bottom / middle (always); colour = group (default) or channel (button)
+    shape = {"top": ("cross", 11, 1, 1.0), "bottom": ("line-ew-open", 12, 3, 1.0), "middle": ("circle", 5, 0, 0.35)}
+    d = d.assign(_order=d.label.map({"middle": 0, "bottom": 1, "top": 2}))     # top/bottom drawn above middle
+    fig, modes = go.Figure(), []                                         # modes[i] = colour mode of trace i
+    for lab, text in (("top", "+ top"), ("bottom", "− bottom"), ("middle", "· middle")):
+        sym, size, width, _ = shape[lab]                                 # legend-only entries explaining the shapes
+        fig.add_trace(go.Scatter(x=[None], y=[None], mode="markers", name=text, legendgroup="shapes",
+                                 marker=dict(color="#111827", symbol=sym, size=size,
+                                             line=dict(width=width, color="#111827"))))
+        modes.append("always")
+    by_group = [(n, d[d.group_name == n]) for n in sorted(d.group_name.unique(), key=lambda n: (n == "ungrouped",
+                int(n.split(":")[0][1:]) if n.startswith("g") and ":" in n else 0, n))]
+    by_channel = [(a, d[d.channel_handle == h]) for h, a in sorted(alias.items(), key=lambda x: x[1])]
+    for mode, sets in (("group", by_group), ("channel", by_channel)):
+        for i, (name, s) in enumerate(sets):
+            s = s.sort_values("_order", kind="stable")
+            col = GRAY if name == "ungrouped" else palette[i % len(palette)]
+            fig.add_trace(go.Scatter(
+                x=s.map_x, y=s.map_y, mode="markers", name=name, visible=(mode == "group"),
+                customdata=points(s), hovertemplate=hover,
+                marker=dict(color=col, symbol=[shape[x][0] for x in s.label], size=[shape[x][1] for x in s.label],
+                            opacity=[shape[x][3] for x in s.label],
+                            line=dict(color=col, width=[shape[x][2] for x in s.label]))))
+            modes.append(mode)
+    buttons = [dict(label=text, method="update", args=[{"visible": [m in (mode, "always") for m in modes]}])
+               for mode, text in (("group", "colour = group"), ("channel", "colour = channel"))]
+    fig.update_layout(template="simple_white", height=750, margin=dict(l=10, r=10, t=50, b=10),
                       legend=dict(orientation="h", y=-0.02, x=0, yanchor="top"), hovermode="closest",  # below: clear of the toolbar
+                      updatemenus=[dict(type="buttons", direction="right", x=0, y=1.08, xanchor="left",
+                                        yanchor="bottom", buttons=buttons, showactive=True)],
                       xaxis=dict(visible=False), yaxis=dict(visible=False))
     side = ("<div id='panel' style='width:340px;position:sticky;top:10px;border:1px solid #ddd;padding:10px'>"
             "<img id='p_img' style='width:320px;display:none'>"
@@ -85,20 +137,23 @@ function show(ev) {
 }
 gd.on('plotly_hover', show); gd.on('plotly_click', show);
 """
-    intro = ("<p>Each point is one thumbnail. Close points look alike (UMAP layout, for browsing only; "
-             "the statistics use the groups, not this map). <b>+ blue = top</b>, <b>− orange = bottom</b>, "
-             "gray dot = middle. Ratio = views ÷ the channel's usual views. Scroll to zoom, double-click to reset.</p>")
+    intro = ("<p>Each point is one thumbnail. Every thumbnail is described by 512 numbers (its CLIP fingerprint); "
+             "UMAP squeezes them onto this flat map so that thumbnails that look alike land close together. "
+             "Browsing only: the statistics use the groups and the model, not this map.</p>"
+             "<p><b>Shape = result</b>: + top, − bottom, small faint dot = middle. <b>Colour = group</b> (the "
+             f"{d.loc[d.group >= 0, 'group'].nunique()} groups used in the comparison) or, with the button, "
+             "<b>colour = channel</b> (tight single-colour islands = one channel's house style). If one look went with "
+             "top videos, one colour would carry mostly + and another mostly −. Click a legend entry to hide it, "
+             "double-click it to show only that one. Ratio = views ÷ the channel's usual views. "
+             "Scroll to zoom, double-click the map to reset.</p>")
     _chart_page(cfg, "map.html", "Map of all thumbnails", intro, fig, side=side, post_script=js)
 
 
-def compare_chart(cfg, comp):
-    """One row per group and element: effect with 95% interval; colour, shape AND text show the verdict."""
+def _compare_fig(c):
+    """Rows of one kind (groups OR elements): effect with 95% interval; colour, shape AND text show the verdict."""
     import plotly.graph_objects as go
-    c = comp.copy()
-    c["row"] = c.kind + " · " + c.name.astype(str)
-    c["is_group"] = c.kind == "group"
-    # sorted: groups first, then elements; within each, largest "more in top" at the top of the chart
-    c = c.sort_values(["is_group", "effect"], ascending=[False, False]).reset_index(drop=True)
+    c = c.sort_values("effect", ascending=False).reset_index(drop=True)    # largest "more in top" at the top
+    c["row"] = c.name.astype(str)
     order = list(c.row[::-1])                                  # plotly draws the first category at the bottom
     fig = go.Figure()
     for verdict, (col, sym) in VERDICT_STYLE.items():
@@ -106,34 +161,52 @@ def compare_chart(cfg, comp):
         if s.empty:
             continue
         fig.add_trace(go.Scatter(
-            x=s.effect * 100, y=s.row, mode="markers", name=verdict,
+            x=s.effect * 100, y=s.row, mode="markers", name=VERDICT_TEXT.get(verdict, verdict),
             marker=dict(color=col, symbol=sym, size=12, line=dict(width=2, color=col)),
             error_x=dict(type="data", symmetric=False, array=(s.ci_high - s.effect) * 100,
                          arrayminus=(s.effect - s.ci_low) * 100, color=col, thickness=2),
             customdata=list(zip(s.verdict, s.n_thumbnails, s.channels_positive, s.channels,
-                                s.ci_low * 100, s.ci_high * 100, s.q.fillna(-1))),
-            hovertemplate="<b>%{y}</b><br>%{customdata[0]}<br>difference %{x:+.0f} pts "
-                          "(95%: %{customdata[4]:+.0f} to %{customdata[5]:+.0f})"
-                          "<br>%{customdata[1]} thumbnails · %{customdata[2]} of %{customdata[3]} channels positive"
+                                s.ci_low * 100, s.ci_high * 100, s.q.fillna(-1), s.largest_channel_share * 100)),
+            hovertemplate="<b>%{y}</b><br>%{customdata[0]}<br>difference %{x:+.1f} pts "
+                          "(95%: %{customdata[4]:+.1f} to %{customdata[5]:+.1f})"
+                          "<br>%{customdata[1]} top/bottom thumbnails · largest channel %{customdata[7]:.0f}%"
+                          "<br>%{customdata[2]} of %{customdata[3]} channels positive"
                           "<br>q = %{customdata[6]:.3f} (−1 = not tested)<extra></extra>"))
     for r in c.itertuples():                                   # verdict as text at the right edge of every row
-        fig.add_annotation(x=1.01, y=r.row, xref="paper", yref="y", text=r.verdict, showarrow=False,
+        fig.add_annotation(x=1.01, y=r.row, xref="paper", yref="y", text=VERDICT_TEXT.get(r.verdict, r.verdict),
+                           showarrow=False,
                            xanchor="left", font=dict(color=VERDICT_STYLE.get(r.verdict, ("#4b5563",))[0], size=13))
     fig.add_vline(x=0, line_color="#6b7280", line_width=1)
-    fig.update_layout(template="simple_white", height=160 + 34 * len(c), margin=dict(l=10, r=140, t=30, b=60),
+    fig.update_layout(template="simple_white", height=170 + 34 * len(c), margin=dict(l=10, r=240, t=20, b=60),
                       xaxis_title="← more in bottom      difference in share, top − bottom (%-points)      more in top →",
                       yaxis=dict(categoryorder="array", categoryarray=order, title=None),
-                      legend=dict(orientation="h", y=-0.12 if len(c) > 6 else -0.3), hovermode="closest")
-    intro = ("<p>For each group and element: how much more often it appears in a channel's top thumbnails than in "
-             "its bottom ones (%-points, averaged over channels). Bar = 95% interval over channels. "
+                      legend=dict(orientation="h", y=-0.15 if len(c) > 6 else -0.45), hovermode="closest")
+    return fig
+
+
+def compare_chart(cfg, comp):
+    """Two separate charts: groups (what is shown, mostly product type) and elements (design choices)."""
+    parts = []
+    for kind, head, text in (
+            ("group", "Groups: what the thumbnail shows (found by clustering; mostly product type or one channel's style)",
+             "<p>A group \"more in top\" may reflect the <i>topic</i> of the videos, not the design.</p>"),
+            ("element", "Elements: design choices (face, text, colours …)",
+             "<p>Elements can appear on any topic, so they are the test of <i>design</i>.</p>")):
+        c = comp[comp.kind == kind]
+        if len(c):
+            parts.append((head, text, _compare_fig(c)))
+    intro = ("<p>For each row: how much more often it appears in a channel's top thumbnails than in its bottom ones "
+             "(%-points, averaged over channels). Bar = 95% interval over channels. "
              "<i>more in top / more in bottom</i> only if the shuffle test passes the false-discovery correction "
-             "and the interval excludes 0. Uninformative = in fewer than 5% or more than 95% of thumbnails; "
-             "unreliable = element scores disagree with the hand marks. Association only: topic, title and "
+             "and the interval excludes 0. <b>Not proven</b> = the bar crosses 0: with this many channels we cannot "
+             "tell the direction; it does <i>not</i> mean \"no difference\". <b>Not tested: too rare / too common</b> = "
+             "in fewer than 5% or more than 95% of the compared thumbnails; <b>not tested: element unreliable</b> = "
+             "element scores disagree with the hand marks. Association only: topic, title and "
              "timing also affect views.</p>")
-    _chart_page(cfg, "compare.html", "Top vs bottom thumbnails (within channels)", intro, fig)
+    _chart_page(cfg, "compare.html", "Top vs bottom thumbnails (within channels)", intro, parts)
 
 
-def model_chart(cfg, pred):
+def model_chart(cfg, pred, d=None):
     """Per-channel average AUC per model, next to the shuffled-labels check and the 0.5 line."""
     import plotly.graph_objects as go
     p = pred.iloc[::-1].reset_index(drop=True)                # first model at the top
@@ -146,27 +219,88 @@ def model_chart(cfg, pred):
                      arrayminus=p.auc - p.auc_min_channel, color="#374151", thickness=1.5),
         customdata=list(zip(p.auc_pooled, p.auc_min_channel, p.auc_max_channel)),
         hovertemplate="<b>%{y}</b><br>average per channel %{x:.3f}<br>pooled %{customdata[0]:.3f}"
-                      "<br>range %{customdata[1]:.3f} – %{customdata[2]:.3f}<extra></extra>"))
+                      "<br>whisker: worst channel %{customdata[1]:.3f} – best channel %{customdata[2]:.3f}"
+                      "<br>(shuffled row: lowest – highest of 20 runs)<extra></extra>"))
+    # noise band = where the shuffled-labels check landed (lowest to highest of its 20 runs):
+    # a model whose bar ends inside this band is indistinguishable from "no pattern at all"
+    if shuffled.any():
+        s = p[shuffled].iloc[0]
+        fig.add_shape(type="rect", x0=s.auc_min_channel, x1=s.auc_max_channel, xref="x", y0=0, y1=1, yref="paper",
+                      layer="below", line=dict(width=0), fillcolor="rgba(156,163,175,0.25)")
+        fig.add_annotation(x=s.auc_max_channel, y=1, xref="x", yref="paper", yanchor="bottom", xanchor="left",
+                           showarrow=False, font=dict(size=12, color="#4b5563"),
+                           text=f"noise band {s.auc_min_channel:.2f}–{s.auc_max_channel:.2f} (shuffled labels, 20 runs)")
     # 0.5 line drawn as an explicit shape on top of the bars, so it stays visible
     fig.add_shape(type="line", x0=0.5, x1=0.5, xref="x", y0=0, y1=1, yref="paper", layer="above",
                   line=dict(color="#111827", width=2, dash="dash"))
-    fig.add_annotation(x=0.5, y=1, xref="x", yref="paper", yanchor="bottom", showarrow=False,
-                       text="0.5 = coin flip")
+    fig.add_annotation(x=0.5, y=1, xref="x", yref="paper", yanchor="bottom", xanchor="right", showarrow=False,
+                       text="0.5 = coin flip ")
     fig.update_layout(template="simple_white", height=120 + 70 * len(p), margin=dict(l=10, r=30, t=40, b=50),
                       xaxis=dict(range=[0, 1.05], title="AUC (average over test channels; 1 = perfect, 0.5 = coin flip)"),
                       yaxis=dict(title=None), showlegend=False)
-    intro = ("<p>Each model is tested on channels it never saw in training. Bar = AUC averaged over the test channels; "
-             "whisker = lowest to highest channel. Gray bar = sanity check with shuffled top/bottom labels "
-             "(mean and range over 20 shuffles): it should sit near 0.5. A model bar is only interesting if it "
-             "is clearly to the right of the gray bar.</p>")
-    _chart_page(cfg, "model.html", "Model test on unseen channels", intro, fig)
+    intro = ("<p>Each model is tested on channels it never saw in training. AUC = how often the model ranks a "
+             "channel's top thumbnail above one of its bottom thumbnails (0.5 = coin flip, 1 = always right). "
+             "Bar = AUC averaged over the test channels. <b>Whisker = worst to best single channel</b> (how much "
+             "channels differ), not an error bar.</p>"
+             "<p>Gray bar = sanity check: the same model trained on top/bottom labels shuffled at random inside each "
+             "channel (20 runs). <b>Gray band = noise band</b>: lowest to highest of those 20 runs, i.e. what "
+             "\"no pattern at all\" looks like. A model bar that ends to the right of the band found a pattern; "
+             "how far right says how strong it is.</p>")
+    parts = [("Average over channels, all models", "", fig)]
+    per_channel = _channel_auc_fig(cfg, d, p[shuffled].iloc[0] if shuffled.any() else None) if d is not None else None
+    if per_channel is not None:
+        parts.append(("AUC per channel: fingerprint model (the headline)",
+                      "<p>One dot per channel = that channel's AUC, from a model that never saw the channel "
+                      "(predictions.csv). Sorted from worst to best. The dashed blue line is their average "
+                      "(= the headline bar above). Only the fingerprint model: the other models' per-channel scores are "
+                      "not saved.</p>", per_channel))
+    _chart_page(cfg, "model.html", "Model test on unseen channels", intro, parts)
+
+
+def _channel_auc_fig(cfg, d, shuffled_row):
+    """Dot per channel: AUC of the fingerprint model on that channel (display only, from predictions.csv)."""
+    import plotly.graph_objects as go
+    from sklearn.metrics import roc_auc_score
+    path = cfg["processed"] / "predictions.csv"
+    if not path.exists():
+        return None
+    pr = pd.read_csv(path).merge(d[["video_id", "channel_handle"]], on="video_id", how="left")
+    alias = aliases(cfg, d.channel_handle.unique())
+    rows = []
+    for h, s in pr.groupby("channel_handle"):
+        y = (s.label == "top").astype(int)
+        if y.nunique() == 2:
+            n_t, n_b = int(y.sum()), int((1 - y).sum())
+            a = roc_auc_score(y, s.p_top)
+            rows.append(dict(ch=alias[h], auc=a, n_top=n_t, n_bottom=n_b, pairs=n_t * n_b, right=a * n_t * n_b))
+    if not rows:
+        return None
+    t = pd.DataFrame(rows).sort_values("auc").reset_index(drop=True)
+    fig = go.Figure(go.Scatter(
+        x=t.auc, y=t.ch, mode="markers", marker=dict(color=[BLUE if a > 0.5 else ORANGE for a in t.auc], size=12),
+        customdata=list(zip(t.n_top, t.n_bottom, t.right.round(0), t.pairs)),
+        hovertemplate="<b>%{y}</b>: AUC %{x:.3f}<br>%{customdata[0]} top × %{customdata[1]} bottom = "
+                      "%{customdata[3]} pairs<br>top ranked higher in ≈ %{customdata[2]} of them<extra></extra>"))
+    if shuffled_row is not None:
+        fig.add_shape(type="rect", x0=shuffled_row.auc_min_channel, x1=shuffled_row.auc_max_channel, xref="x",
+                      y0=0, y1=1, yref="paper", layer="below", line=dict(width=0), fillcolor="rgba(156,163,175,0.25)")
+    fig.add_shape(type="line", x0=0.5, x1=0.5, xref="x", y0=0, y1=1, yref="paper",
+                  line=dict(color="#111827", width=2, dash="dash"))
+    fig.add_shape(type="line", x0=t.auc.mean(), x1=t.auc.mean(), xref="x", y0=0, y1=1, yref="paper",
+                  line=dict(color=BLUE, width=2, dash="dot"))
+    fig.add_annotation(x=t.auc.mean(), y=1, xref="x", yref="paper", yanchor="bottom", xanchor="left",
+                       showarrow=False, text=f" average {t.auc.mean():.3f}", font=dict(color=BLUE))
+    fig.update_layout(template="simple_white", height=120 + 24 * len(t), margin=dict(l=10, r=30, t=30, b=50),
+                      xaxis=dict(range=[0, 1.05], title="AUC on this channel (0.5 = coin flip; blue dot = above 0.5)"),
+                      yaxis=dict(categoryorder="array", categoryarray=list(t.ch), title=None), showlegend=False)
+    return fig
 
 
 def charts(cfg, d, comp, pred):
     map_chart(cfg, d)
     compare_chart(cfg, comp)
     if len(pred):
-        model_chart(cfg, pred)
+        model_chart(cfg, pred, d)
     print("  charts: outputs/map.html, compare.html" + (", model.html" if len(pred) else ""))
 
 
