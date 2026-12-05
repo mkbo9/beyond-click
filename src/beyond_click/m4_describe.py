@@ -45,14 +45,17 @@ def _grouping_id(groups: pd.DataFrame) -> str:
 
 
 def _vlm_names(groups: pd.DataFrame, df: pd.DataFrame, cfg, vlm) -> dict:
-    """Group name = SmolVLM2's short description of the group's most typical thumbnails."""
-    names = {}
+    """Group name: SmolVLM2 describes each of the group's most typical thumbnails in one sentence, then names
+    what the sentences share. The sentences are saved in group_descriptions.csv (shown on the check page)."""
+    names, rows = {}, []
     for g, members in groups[groups.group >= 0].groupby("group"):
         typical = members.sort_values("membership", ascending=False).head(cfg["images_per_group"])
         paths = df.set_index("video_id").loc[typical.video_id, "thumb_path"]
         images = [Image.open(abs_path(cfg, p)).convert("RGB") for p in paths]
-        names[g] = vlm.describe(images, cfg["vlm_prompt"])
+        names[g], descs = vlm.name_group(images, cfg)
+        rows += [dict(group=g, video_id=v, description=d) for v, d in zip(typical.video_id, descs)]
         print(f"  group {g}: {names[g]}")
+    pd.DataFrame(rows).to_csv(cfg["processed"] / "group_descriptions.csv", index=False)
     return names
 
 

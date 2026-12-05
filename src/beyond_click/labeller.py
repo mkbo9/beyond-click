@@ -2,6 +2,9 @@
 
 Method (one question per prompt, all questions of one thumbnail in one batch):
     p_yes = P(next word is "yes") / (P("yes") + P("no"))   → yes if p_yes > 0.5 (no tuned cut)
+The model runs in bfloat16 on the GPU, but the last step (hidden state → yes/no scores) is done in
+float32: in bfloat16 the scores are rounded to steps of 0.125, so many answers became exactly 0.5 (a tie,
+counted as "no") and p_yes could only take a few values.
 Thumbnails are padded to a square and shown as one 384-px patch (few image tokens, fast).
 
 Cache (resumable): data/processed/vlm_answers.csv, one row per video_id + element + question code
@@ -19,12 +22,13 @@ from PIL import Image
 from .config import abs_path, pick_device
 
 SAVE_EVERY = 25          # thumbnails between two saves of the cache
+METHOD = "yes-no-head-fp32"   # part of qcode: answers of an older method are asked again
 CACHE = "vlm_answers.csv"
 
 
 def qcode(cfg, question: str) -> str:
     """Changes when the model, the image size or the question text changes (→ the answer is asked again)."""
-    text = f"{cfg['vlm_model']}|{cfg['vlm_image_edge']}|{cfg['vlm_image_splitting']}|{question}"
+    text = f"{cfg['vlm_model']}|{cfg['vlm_image_edge']}|{cfg['vlm_image_splitting']}|{METHOD}|{question}"
     return hashlib.sha256(text.encode()).hexdigest()[:10]
 
 
@@ -46,6 +50,10 @@ class SmolVLM2:
         model = AutoModelForImageTextToText.from_pretrained(self.source, dtype=self.dtype)
         self.model = model.to(device=self.device, dtype=self.dtype).eval()
         self.yes_ids, self.no_ids = self._yes_no_ids()
+        # keep the input of the output layer (last hidden state) to compute the yes/no scores in float32
+        self.head = self.model.get_output_embeddings()
+        self._hidden = {}
+        self.head.register_forward_hook(lambda mod, args, out: self._hidden.__setitem__("h", args[0][:, -1, :]))
         print(f"  SmolVLM2 loaded from {'local folder' if self.source == str(local) else 'Hugging Face'} "
               f"on {self.device} ({str(self.dtype).replace('torch.', '')})")
 
@@ -78,12 +86,44 @@ class SmolVLM2:
         self.processor.tokenizer.padding_side = "left"          # last position = last real token of every prompt
         inputs = self._inputs(texts, [[img]] * len(texts))
         with torch.no_grad():
-            logits = self.model(**inputs).logits[:, -1, :].float()   # scores for the next word only
-        lp = logits.log_softmax(-1)
-        yes = torch.logsumexp(lp[:, self.yes_ids], -1)
-        no = torch.logsumexp(lp[:, self.no_ids], -1)
+            self.model(**inputs)                                # fills self._hidden["h"] (last position)
+            h = self._hidden.pop("h").float()                   # [questions × hidden size]
+            ids = self.yes_ids + self.no_ids
+            z = h @ self.head.weight[ids].float().T             # yes/no scores in float32 (no rounding ties)
+            if getattr(self.head, "bias", None) is not None:
+                z = z + self.head.bias[ids].float()
+        n_yes = len(self.yes_ids)
+        yes = torch.logsumexp(z[:, :n_yes], -1)                 # the softmax denominator cancels in yes − no
+        no = torch.logsumexp(z[:, n_yes:], -1)
         p = torch.sigmoid(yes - no).cpu().numpy()               # yes vs no only, other words ignored
         return dict(zip(questions, p.round(4).tolist()))
+
+    def name_group(self, images: list, cfg) -> tuple[str, list]:
+        """Group name in two steps: one sentence per thumbnail, then a short name from those sentences (text only).
+
+        → (name, descriptions). If the text step fails, the name is the start of the first description.
+        """
+        descs = [self.describe([img], cfg["vlm_describe_prompt"], max_new_tokens=40) for img in images]
+        listing = "\n".join(f"- {d}" for d in descs)
+        try:
+            name = self.text_answer(cfg["vlm_prompt"].format(descriptions=listing),
+                                    max_new_tokens=int(cfg.get("vlm_name_tokens", 16)))
+        except Exception as e:                                  # display only: never stop the run for a name
+            print(f"  group name from descriptions failed ({type(e).__name__}): using the first description")
+            name = " ".join(descs[0].split()[:8])
+        return name, descs
+
+    def text_answer(self, prompt: str, max_new_tokens: int = 16) -> str:
+        """Answer to a text-only prompt (no image). Greedy = same answer every run."""
+        messages = [{"role": "user", "content": [{"type": "text", "text": prompt}]}]
+        text = self.processor.apply_chat_template(messages, add_generation_prompt=True)
+        inputs = self.processor(text=[text], return_tensors="pt")
+        inputs = {k: v.to(self.device) for k, v in inputs.items()}
+        with self.torch.no_grad():
+            out = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+        n_in = inputs["input_ids"].shape[1]
+        text = self.processor.batch_decode(out[:, n_in:], skip_special_tokens=True)[0].strip().split("\n")[0]
+        return text.strip().strip(".").strip('"')
 
     def describe(self, images: list, prompt: str, max_new_tokens: int = 30) -> str:
         """Short text about one or more images (group names). Greedy = same answer every run."""
@@ -94,7 +134,8 @@ class SmolVLM2:
         with self.torch.no_grad():
             out = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
         n_in = inputs["input_ids"].shape[1]
-        return self.processor.batch_decode(out[:, n_in:], skip_special_tokens=True)[0].strip().split("\n")[0]
+        text = self.processor.batch_decode(out[:, n_in:], skip_special_tokens=True)[0].strip().split("\n")[0]
+        return text.strip().strip(".").strip('"')
 
 
 class FakeVLM:

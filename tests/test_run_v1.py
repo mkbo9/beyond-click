@@ -135,3 +135,25 @@ def test_checker_shows_no_smolvlm2_elements(cfg):
     m6_predict.run(cfg)
     r = checker.score(cfg["thumbs"] / "c0v001.jpg", cfg, channel="@fake_channel_0")
     assert r["elements"] == {} and "not scored by the checker" in checker.report(r)
+
+
+def test_answers_of_an_older_method_are_asked_again(cfg, monkeypatch):
+    q = cfg["questions"]["face"]
+    old = labeller.qcode(cfg, q)
+    monkeypatch.setattr(labeller, "METHOD", "older-method")
+    assert labeller.qcode(cfg, q) != old                          # new method → new code → not taken from the cache
+
+
+def test_group_names_come_from_one_sentence_per_thumbnail(cfg):
+    class Stub:                                                   # stands in for SmolVLM2 (no model needed)
+        def name_group(self, images, c):
+            return "stub name", [f"thumbnail {i}" for i in range(len(images))]
+    groups = pd.read_csv(cfg["processed"] / "groups.csv")
+    df = pd.read_csv(cfg["interim"] / "labeled.csv")
+    names = m4_describe._vlm_names(groups, df, cfg, Stub())
+    assert set(names.values()) == {"stub name"}
+    d = pd.read_csv(cfg["processed"] / "group_descriptions.csv")
+    assert d.groupby("group").size().le(cfg["images_per_group"]).all() and set(d.group) == set(names)
+    from beyond_click.m7_show import check_pages
+    check_pages(cfg)
+    assert "what SmolVLM2 saw" in (cfg["out"] / "check_groups.html").read_text()

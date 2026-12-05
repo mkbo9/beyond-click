@@ -319,6 +319,8 @@ def gallery(cfg, d, n=12, blind=False, filename="gallery.html"):
     parts = []
     names = pd.read_csv(cfg["processed"] / "group_names.csv", keep_default_na=False)
     ref = dict(zip(names.group, names.reference_name)) if "reference_name" in names else {}
+    desc_path = cfg["processed"] / "group_descriptions.csv"
+    descs = pd.read_csv(desc_path).groupby("group").description.apply(list).to_dict() if desc_path.exists() else {}
     for gid, g in d[d.group >= 0].groupby("group"):            # by group number: g0, g1, g2 … (not g0, g10)
         name = g.group_name.iloc[0]
         info = f"{len(g)} thumbnails · {g.channel_handle.nunique()} channels"
@@ -326,7 +328,9 @@ def gallery(cfg, d, n=12, blind=False, filename="gallery.html"):
             info = f"hand name (earlier run): <b>{html.escape(str(ref[gid]))}</b> · " + info
         if not blind:
             info += f" · {g.label.value_counts().to_dict()}"
-        parts.append(f"<h2>{html.escape(name)}</h2><p>{info}</p><div>")
+        said = "".join(f"<li>{html.escape(str(s))}</li>" for s in descs.get(gid, []))
+        said = f"<details><summary>what SmolVLM2 saw (one sentence per typical thumbnail)</summary><ul>{said}</ul></details>" if said else ""
+        parts.append(f"<h2>{html.escape(name)}</h2><p>{info}</p>{said}<div>")
         parts += [_img(cfg, r, blind) for r in g.sort_values("membership", ascending=False).head(n).itertuples()]
         parts.append("</div>")
     (cfg["out"] / filename).write_text(_page(cfg, "Groups: the most typical thumbnails per group", "".join(parts), blind),

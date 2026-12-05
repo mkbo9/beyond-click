@@ -18,7 +18,7 @@ from beyond_click import checker, config, m1_collect, m2_label, m3_group, m4_des
 @pytest.fixture(scope="module")
 def cfg(tmp_path_factory):
     c = config.load(fake=True)
-    c.update(labeller="clip", measured=[])                # run v0 method
+    c.update(labeller="clip", measured=[], model_shuffles=10)   # run v0 method; few shuffles (speed)
     config.set_elements(c)
     base = tmp_path_factory.mktemp("fake")              # own folder: the tests never touch .fake_run/
     c.update(base=base, thumbs=base / "data/raw", interim=base / "data/interim", processed=base / "data/processed",

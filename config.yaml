@@ -42,7 +42,9 @@ vlm_local_dir: models/smolvlm2   # used instead of the download if it holds the 
 vlm_image_edge: 384         # one patch per thumbnail (fast)
 vlm_image_splitting: false
 images_per_group: 6
-vlm_prompt: "These thumbnails belong to one visual group. In under 8 words, name the visual elements they share (people, objects, text, layout, colours)."
+vlm_describe_prompt: "Describe this thumbnail in one sentence: the people, objects and text you see."
+vlm_prompt: "These sentences describe thumbnails from one group:\n{descriptions}\nWhat do they have in common? Answer with one short name of 3 to 6 words."
+vlm_name_tokens: 16         # longest group name (tokens); a longer answer is cut
 reference_names: data/processed/group_names.csv   # hand names shown next to the SmolVLM2 names if the grouping is the same; empty = none
 
 # Elements. labeller: smolvlm2 = yes/no questions below (yes = P(yes) / (P(yes) + P(no)) > 0.5, no tuned cut)
@@ -82,4 +84,4 @@ permutation_n: 5000
 fdr_alpha: 0.10
 
 # --- M6 Predict ---------------------------------------------------------------
-model_shuffles: 100         # shuffled-label runs per model (its own noise check and p)
+model_shuffles: 1000        # shuffled-label runs per model (its own noise check and p)
