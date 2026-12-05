@@ -4,11 +4,16 @@ Model : logistic regression on channel-centred fingerprints (each channel's aver
 Test  : leave channels out (GroupKFold): the test channels are never seen in training.
 Score : AUC per test channel, then averaged (0.5 = coin flip, 1.0 = perfect). This is the headline:
         "top" is defined inside a channel, so ranking is judged inside each channel.
-Checks: shuffled labels, 20 times (must average ~0.5) · a model using only the element scores
-        · the same model on raw fingerprints (shows how much the channel look disturbs).
-Writes (docs/INTERFACES.md): outputs/predict_scores.csv · data/processed/predictions.csv
+Models: fingerprint model (headline) · element-only model (p_ scores of the elements M5 compared, i.e. not
+        uninformative / unreliable) · the fingerprint model on raw fingerprints (how much the channel look disturbs).
+Check : EVERY model gets its own shuffled check: top/bottom shuffled within each channel `model_shuffles`
+        times (default 100), the model refitted each time. p = (1 + shuffles with AUC ≥ the real AUC) / (1 + shuffles).
+Writes (docs/INTERFACES.md): outputs/predict_scores.csv · outputs/predict_channels.csv (AUC per model and channel)
+                             · data/processed/predictions.csv
 At the end it trains the checker on all top/bottom thumbnails → models/checker.joblib (see checker.py).
 """
+import time
+
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
@@ -31,12 +36,36 @@ def predict_unseen_channels(X, y, channels):
     return p
 
 
+def channel_aucs(y, p, channels) -> dict:
+    """channel → AUC (channels with both top and bottom thumbnails)."""
+    return {c: roc_auc_score(y[channels == c], p[channels == c])
+            for c in np.unique(channels) if len(set(y[channels == c])) == 2}
+
+
 def scores(y, p, channels) -> dict:
-    per_channel = [roc_auc_score(y[channels == c], p[channels == c])
-                   for c in np.unique(channels) if len(set(y[channels == c])) == 2]
+    per_channel = list(channel_aucs(y, p, channels).values())
     return dict(auc=float(np.mean(per_channel)),            # headline: average of per-channel AUCs
                 auc_pooled=float(roc_auc_score(y, p)),      # all channels thrown together (for reference)
                 auc_min_channel=float(min(per_channel)), auc_max_channel=float(max(per_channel)))
+
+
+def shuffled_check(X, y, ch, rng, n) -> dict:
+    """The same model on labels shuffled within each channel, n times → what "no pattern" looks like."""
+    aucs = []
+    for _ in range(n):
+        y_s = y.copy()
+        for c in np.unique(ch):
+            m = ch == c
+            y_s[m] = rng.permutation(y_s[m])
+        aucs.append(scores(y_s, predict_unseen_channels(X, y_s, ch), ch)["auc"])
+    return np.array(aucs)
+
+
+def compared_elements(cfg) -> list:
+    """Elements that M5 actually compared (not uninformative / unreliable)."""
+    comp = pd.read_csv(cfg["out"] / "compare.csv")
+    keep = comp[(comp.kind == "element") & ~comp.verdict.isin(["uninformative", "unreliable"])]
+    return [e for e in cfg["elements"] if e in set(keep.name)]
 
 
 def run(cfg) -> pd.DataFrame:
@@ -48,39 +77,44 @@ def run(cfg) -> pd.DataFrame:
     d = df[keep].reset_index(drop=True)
     y = (d.label == "top").astype(int).to_numpy()
     ch = d.channel_handle.to_numpy()
+    cols = ["model", "features", "auc", "auc_pooled", "auc_min_channel", "auc_max_channel",
+            "shuffled_mean", "shuffled_low", "shuffled_high", "p", "n_shuffles"]
     if len(np.unique(ch)) < 2:
         print("  M6 needs at least 2 channels (better 3+): skipped")
-        pd.DataFrame(columns=["model", "auc", "auc_pooled", "auc_min_channel", "auc_max_channel"]).to_csv(
-            cfg["out"] / "predict_scores.csv", index=False)
+        pd.DataFrame(columns=cols).to_csv(cfg["out"] / "predict_scores.csv", index=False)
         return pd.DataFrame()
 
-    X_c, X_r = X_centred[keep], X_raw[keep]
-    X_el = el[[c for c in el.columns if c.startswith("p_")]].to_numpy()[keep]
-    results = []
-
-    p = predict_unseen_channels(X_c, y, ch)
-    results.append(dict(model="fingerprint model", **scores(y, p, ch)))
-    pd.DataFrame(dict(video_id=d.video_id, label=d.label, p_top=p.round(3))).to_csv(
-        cfg["processed"] / "predictions.csv", index=False)
-    results.append(dict(model="element-only model", **scores(y, predict_unseen_channels(X_el, y, ch), ch)))
-    results.append(dict(model="fingerprint model, raw (not centred)", **scores(y, predict_unseen_channels(X_r, y, ch), ch)))
-
-    # sanity check: shuffle top/bottom WITHIN each channel, 20 times; the average must be ~0.5
+    used = compared_elements(cfg)
+    models = [("fingerprint model", "channel-centred fingerprints", X_centred[keep]),
+              ("element-only model", ", ".join(used), el[[f"p_{e}" for e in used]].to_numpy()[keep] if used else None),
+              ("fingerprint model, raw (not centred)", "raw fingerprints", X_raw[keep])]
+    n = int(cfg.get("model_shuffles", 100))
     rng = np.random.default_rng(cfg["seed"])
-    shuffled = []
-    for _ in range(20):
-        y_s = y.copy()
-        for c in np.unique(ch):
-            m = ch == c
-            y_s[m] = rng.permutation(y_s[m])
-        shuffled.append(scores(y_s, predict_unseen_channels(X_c, y_s, ch), ch))
-    s = pd.DataFrame(shuffled)
-    results.append(dict(model="shuffled labels (sanity check, mean of 20)", auc=s.auc.mean(),
-                        auc_pooled=s.auc_pooled.mean(), auc_min_channel=s.auc.min(), auc_max_channel=s.auc.max()))
+    results, per_channel = [], []
+    for name, features, X in models:
+        if X is None:
+            print(f"  {name}: skipped (no compared elements)")
+            continue
+        t = time.perf_counter()
+        p = predict_unseen_channels(X, y, ch)
+        if name == "fingerprint model":
+            pd.DataFrame(dict(video_id=d.video_id, label=d.label, p_top=p.round(3))).to_csv(
+                cfg["processed"] / "predictions.csv", index=False)
+        s = scores(y, p, ch)
+        for c, a in channel_aucs(y, p, ch).items():
+            per_channel.append(dict(model=name, channel_handle=c, auc=round(a, 4),
+                                    n_top=int(y[ch == c].sum()), n_bottom=int((1 - y[ch == c]).sum())))
+        sh = shuffled_check(X, y, ch, rng, n)                # this model's own noise check
+        results.append(dict(model=name, features=features, **s, shuffled_mean=sh.mean(),
+                            shuffled_low=np.quantile(sh, 0.025), shuffled_high=np.quantile(sh, 0.975),
+                            p=(1 + (sh >= s["auc"] - 1e-12).sum()) / (1 + n), n_shuffles=n))
+        print(f"  {name}: AUC {s['auc']:.3f} · shuffled {sh.mean():.3f} "
+              f"(95% of shuffles {np.quantile(sh, 0.025):.3f}–{np.quantile(sh, 0.975):.3f}) · "
+              f"p = {results[-1]['p']:.3f} · {time.perf_counter() - t:.0f} s", flush=True)
 
-    out = pd.DataFrame(results).round(3)
+    out = pd.DataFrame(results, columns=cols).round(4)
     out.to_csv(cfg["out"] / "predict_scores.csv", index=False)
-    print(out.to_string(index=False))
+    pd.DataFrame(per_channel).to_csv(cfg["out"] / "predict_channels.csv", index=False)
     from .checker import train                  # final model for scoring new thumbnails (every run retrains it)
     train(cfg)
     return out

@@ -5,6 +5,8 @@
   uv run python -m beyond_click.checker path/to/thumbnail.jpg --fake              # model from the fake run
 
 Prints: top-likelihood, nearest group (with its name), elements found (with their cuts).
+Elements are scored only with labeller clip (CLIP is already loaded for the fingerprint); with labeller
+smolvlm2 the checker shows no elements (it would need the 4.5 GB SmolVLM2 model).
 A hint, not a verdict: it shows what appeared more often in top thumbnails of the channels we
 collected; it does not say what will get views.
 Trained at the end of M6 (so every run retrains it) → models/checker.joblib (docs/INTERFACES.md).
@@ -45,16 +47,17 @@ def train(cfg) -> Path:
     centres = np.stack([G[groups == g].mean(0) for g in names])
 
     tag = str(np.load(cfg["processed"] / "fingerprints.npz")["tag"])   # which model made the fingerprints
+    clip_els = {e: v for e, v in cfg["elements"].items() if cfg["element_kind"].get(e) == "clip"}
     bundle = dict(
         model=model, tag=tag, mode=cfg["mode"],
         channel_means={c: X[ch == c].mean(0) for c in np.unique(ch)},   # for centring a known channel
         overall_mean=X.mean(0),                                        # for any other channel
         group_centred=bool(grouping["channel_centred"]), group_ids=list(names),
         group_names=list(names.values()), group_centres=centres,
-        elements=cfg["elements"], cuts=load_cuts(cfg))
-    if cfg["mode"] == "fake":   # fake mode has no CLIP text model: element scores come from the nearest thumbnails
+        elements=clip_els, cuts={e: c for e, c in load_cuts(cfg).items() if e in clip_els})
+    if cfg["mode"] == "fake" and clip_els:   # fake mode has no CLIP text model: scores from the nearest thumbnails
         el = merge_checked(df[["video_id"]], cfg, "elements.csv", "m4")
-        bundle.update(ref_X=X, ref_P=el[[f"p_{e}" for e in cfg["elements"]]].to_numpy())
+        bundle.update(ref_X=X, ref_P=el[[f"p_{e}" for e in clip_els]].to_numpy())
     path = cfg["models"] / "checker.joblib"
     joblib.dump(bundle, path)
     print(f"  checker trained on {keep.sum()} top/bottom thumbnails → {path.relative_to(cfg['root'])}")
@@ -75,12 +78,15 @@ def _fingerprint(image: Path, cfg, bundle):
 
 def _element_probs(x, cfg, bundle, clip) -> dict:
     els = list(bundle["elements"])
+    if not els:                                  # labeller smolvlm2: elements are not scored by the checker
+        return {}
     if clip is None:   # fake: average scores of the 5 most similar thumbnails in our data
         sim = bundle["ref_X"] @ x / (np.linalg.norm(bundle["ref_X"], axis=1) * np.linalg.norm(x))
         return dict(zip(els, bundle["ref_P"][np.argsort(-sim)[:5]].mean(0)))
     from .m4_describe import _clip_element_probs
     model, _, device = clip
-    P = _clip_element_probs(x[None].astype("float32"), {**cfg, "elements": bundle["elements"]}, model=model, device=device)
+    P = _clip_element_probs(x[None].astype("float32"), {**cfg, "elements": bundle["elements"],
+                                                        "element_kind": {e: "clip" for e in els}}, model=model, device=device)
     return {e: float(P[e].iloc[0]) for e in els}
 
 
@@ -124,7 +130,8 @@ def report(r: dict) -> str:
              f"  top-likelihood : {r['p_top']:.2f}   (0.5 = no lean towards top or bottom)",
              f"  centred on     : {r['centring']}",
              f"  nearest group  : {r['group']}   (similarity {r['group_similarity']:.2f})",
-             "  elements (score / cut → found):"]
+             "  elements (score / cut → found):" if r["elements"] else
+             "  elements       : not scored by the checker (labeller smolvlm2)"]
     for e, v in r["elements"].items():
         extra = f"   ({note[v['status']]})" if v["status"] in note else ""
         lines.append(f"    {e:16s} {v['score']:.3f} / {v['cut']:.3f} → {'yes' if v['found'] else 'no'}{extra}")

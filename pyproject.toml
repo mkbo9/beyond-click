@@ -9,8 +9,10 @@ authors = [
 requires-python = ">=3.12"
 
 dependencies = [
+    "accelerate>=1.16.0",
     "google-api-python-client>=2.201.0",
     "isodate>=0.7.2",
+    "num2words>=0.5.14",
     "open-clip-torch>=4.2.2",
     "pandas>=3.1.1",
     "pillow>=13.0.0",
@@ -21,7 +23,8 @@ dependencies = [
     "scikit-learn>=1.9.1",
     "torch>=2.10.0",
     "torchvision>=0.25.0",
-    "triton-xpu>=3.6.0",
+    "transformers>=5.26.0",
+    "triton-xpu>=3.6.0; sys_platform != 'darwin'",
     "umap-learn>=0.6.0",
 ]
 
@@ -47,3 +50,6 @@ triton-xpu = [{ index = "pytorch-xpu" }]
 dev = [
     "pytest>=9.2.0",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

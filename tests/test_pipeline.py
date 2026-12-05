@@ -56,8 +56,10 @@ def test_blind_check_pages_hide_top_bottom(cfg):
     assert "· yes<" in elements and "· no<" in elements             # score + yes/no under the images
 
 
-def test_elements_have_no_product_and_two_phrases():
-    """Every element is a pair [phrase, alternative]; 'product' is not an element (in almost every thumbnail)."""
-    els = config.load(fake=True)["elements"]
-    assert "product" not in els
-    assert all(isinstance(p, list) and len(p) == 2 for p in els.values())
+def test_element_definitions():
+    """CLIP elements are pairs [phrase, alternative]; questions are plain text; 'product' is never an element."""
+    c = config.load(fake=True)
+    assert "product" not in c["elements"] and "product" not in c["clip_elements"]
+    assert all(isinstance(p, list) and len(p) == 2 for p in c["clip_elements"].values())
+    assert all(isinstance(q, str) and q.endswith("?") for q in c["questions"].values())
+    assert list(c["elements"]) == [*c["questions"], *c["measured"]]       # labeller elements first, then measured

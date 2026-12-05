@@ -1,13 +1,19 @@
-"""M4 Describe: name each group (SmolVLM2) + score every thumbnail on each element (CLIP).
+"""M4 Describe: name each group (SmolVLM2) + mark every thumbnail yes/no for each element.
 
-Writes (docs/INTERFACES.md): data/processed/group_names.csv (group, auto_name, final_name ← you may edit, grouping_id)
+Elements (config.yaml):
+  labeller smolvlm2 : yes/no questions, p_ = SmolVLM2 yes-probability, yes = p_ > 0.5 (no tuned cut).
+                      Resumable cache: data/processed/vlm_answers.csv (see labeller.py).
+                      Accuracy is only REPORTED against the checked labels in `accuracy_labels`.
+  labeller clip     : CLIP phrase pairs; the cut is calibrated on hand labels (run v0 method, see below).
+  measured          : pixel features (measured.py); yes = above the channel's median, p_ = rank in the channel.
+Writes (docs/INTERFACES.md): data/processed/group_names.csv (group, auto_name, final_name ← you may edit,
+                                 grouping_id, reference_name)
                              data/processed/elements.csv (video_id, p_<element> 0–1, has_<element> true/false)
-                             data/processed/element_cuts.json (per element: cut, agreement, n_labeled, status)
-                             data/processed/element_labels.csv (empty template; you fill it, it is never overwritten)
+                             data/processed/element_cuts.json (per element: cut, status, accuracy on checked labels)
+                             data/processed/measured.csv (raw measured values)
+                             labeller clip only: data/processed/element_labels.csv (empty template you fill) and
                              outputs/label_elements.html (thumbnails to mark by hand: video id only)
 Fallback: if SmolVLM2 fails or use_vlm is false, groups get placeholder names → fill final_name by hand.
-Element cut: the score above which an element counts as present. It is calibrated on your yes/no
-marks for a random sample of thumbnails (best agreement); without marks it is 0.5 (test runs only).
 Also writes blind check pages (outputs/check_groups.html, check_elements.html): top/bottom hidden.
 This step never looks at top/bottom labels.
 """
@@ -19,7 +25,8 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
-from .config import abs_path, pick_device
+from . import labeller, measured
+from .config import abs_path
 from .store import load_fingerprints, load_labeled
 
 
@@ -37,34 +44,36 @@ def _grouping_id(groups: pd.DataFrame) -> str:
     return hashlib.md5(text.encode()).hexdigest()[:10]
 
 
-def _vlm_names(groups: pd.DataFrame, df: pd.DataFrame, cfg) -> dict:
-    import torch
-    from transformers import AutoModelForImageTextToText, AutoProcessor
-    device = pick_device(cfg)
-    # Thumbnails are small. By default the processor enlarges each image and cuts it into many
-    # patches (thousands of tokens, very slow). One patch per image is enough here.
-    processor = AutoProcessor.from_pretrained(cfg["vlm_model"], size={"longest_edge": cfg["vlm_image_edge"]},
-                                              do_image_splitting=cfg["vlm_image_splitting"])
-    dtype = torch.float16 if device == "cuda" else torch.float32
-    model = AutoModelForImageTextToText.from_pretrained(cfg["vlm_model"], torch_dtype=dtype).to(device).eval()
-    names = {}
+def _vlm_names(groups: pd.DataFrame, df: pd.DataFrame, cfg, vlm) -> dict:
+    """Group name: SmolVLM2 describes each of the group's most typical thumbnails in one sentence, then names
+    what the sentences share. The sentences are saved in group_descriptions.csv (shown on the check page)."""
+    names, rows = {}, []
     for g, members in groups[groups.group >= 0].groupby("group"):
         typical = members.sort_values("membership", ascending=False).head(cfg["images_per_group"])
         paths = df.set_index("video_id").loc[typical.video_id, "thumb_path"]
         images = [Image.open(abs_path(cfg, p)).convert("RGB") for p in paths]
-        messages = [{"role": "user", "content": [{"type": "image"}] * len(images) + [{"type": "text", "text": cfg["vlm_prompt"]}]}]
-        prompt = processor.apply_chat_template(messages, add_generation_prompt=True)  # one <image> slot per thumbnail
-        inputs = processor(text=prompt, images=images, return_tensors="pt").to(device)
-        with torch.no_grad():
-            out = model.generate(**inputs, max_new_tokens=30, do_sample=False)  # deterministic, short answer
-        n_in = inputs["input_ids"].shape[1]
-        text = processor.batch_decode(out[:, n_in:], skip_special_tokens=True)[0]
-        names[g] = text.strip().split("\n")[0]
-        print(f"  group {g} ({n_in} input tokens): {names[g]}")
+        names[g], descs = vlm.name_group(images, cfg)
+        rows += [dict(group=g, video_id=v, description=d) for v, d in zip(typical.video_id, descs)]
+        print(f"  group {g}: {names[g]}")
+    pd.DataFrame(rows).to_csv(cfg["processed"] / "group_descriptions.csv", index=False)
     return names
 
 
-def group_names(cfg) -> pd.DataFrame:
+def _reference_names(cfg, gid: str) -> dict:
+    """Hand-written names of an earlier run (reference_names in config.yaml), only if the grouping is the same."""
+    rel = str(cfg.get("reference_names") or "")
+    path = cfg["base"] / rel if rel else None
+    if path is None or not path.exists() or path.resolve() == (cfg["processed"] / "group_names.csv").resolve():
+        return {}
+    ref = pd.read_csv(path, keep_default_na=False)
+    if "grouping_id" not in ref or not (ref.grouping_id == gid).all():
+        print(f"  reference names in {rel} belong to a different grouping: not shown")
+        return {}
+    chosen = np.where(ref.final_name != "", ref.final_name, ref.auto_name)
+    return dict(zip(ref.group.astype(int), chosen))
+
+
+def group_names(cfg, vlm_get=None) -> pd.DataFrame:
     groups = pd.read_csv(cfg["processed"] / "groups.csv")
     df = load_labeled(cfg)
     ids = sorted(set(groups.group) - {-1})
@@ -75,12 +84,14 @@ def group_names(cfg) -> pd.DataFrame:
             names[g] = style.loc[groups[groups.group == g].video_id].mode()[0].replace("_", " + ")
     elif cfg["use_vlm"]:
         try:
-            names.update(_vlm_names(groups, df, cfg))
+            names.update(_vlm_names(groups, df, cfg, vlm_get()))
         except Exception as e:  # fallback: you name the groups by hand in group_names.csv
             print(f"  SmolVLM2 failed ({type(e).__name__}: {e})\n  → name the groups by hand: "
                   "fill the final_name column in data/processed/group_names.csv, then re-run from m5")
     gid = _grouping_id(groups)
-    out = pd.DataFrame(dict(group=ids, auto_name=[names[g] for g in ids], final_name="", grouping_id=gid))
+    ref = _reference_names(cfg, gid)
+    out = pd.DataFrame(dict(group=ids, auto_name=[names[g] for g in ids], final_name="", grouping_id=gid,
+                            reference_name=[ref.get(g, "") for g in ids]))
     path = cfg["processed"] / "group_names.csv"
     if path.exists():
         old = pd.read_csv(path, keep_default_na=False)
@@ -94,6 +105,10 @@ def group_names(cfg) -> pd.DataFrame:
 
 
 # ---------- element scores ----------
+def _clip_pairs(cfg) -> dict:
+    return {e: v for e, v in cfg["elements"].items() if cfg["element_kind"].get(e, "clip") == "clip"}
+
+
 def _clip_element_probs(X: np.ndarray, cfg, model=None, device="cpu") -> pd.DataFrame:
     """model = an already loaded CLIP model (the checker passes its own); None = load it here on the CPU."""
     import open_clip
@@ -104,7 +119,7 @@ def _clip_element_probs(X: np.ndarray, cfg, model=None, device="cpu") -> pd.Data
     tok = open_clip.get_tokenizer(cfg["clip_model"])
     probs = {}
     with torch.no_grad():
-        for name, (yes, no) in cfg["elements"].items():
+        for name, (yes, no) in _clip_pairs(cfg).items():
             t = model.encode_text(tok([yes, no]).to(device))     # text fingerprints of the two phrases
             t = (t / t.norm(dim=-1, keepdim=True)).float().cpu().numpy()
             logits = 100 * X @ t.T                    # similarity image↔phrase, ×100 = CLIP's usual scale
@@ -117,7 +132,7 @@ def _fake_element_probs(df, cfg, rng) -> pd.DataFrame:
     truth = {"face": ["face_text"], "surprised_face": ["face_text"], "big_text": ["face_text"],
              "product": ["product"], "product_in_hand": ["product"], "open_box": ["open_box"]}
     return pd.DataFrame({name: np.clip(df.fake_style.isin(truth.get(name, [])).astype(float) * 0.8
-                                       + rng.uniform(0, 0.3, len(df)), 0, 1) for name in cfg["elements"]})
+                                       + rng.uniform(0, 0.3, len(df)), 0, 1) for name in _clip_pairs(cfg)})
 
 
 # ---------- element cuts, calibrated on your hand labels ----------
@@ -135,7 +150,7 @@ def label_page(cfg, df, sample) -> None:
     """outputs/label_elements.html: the sample thumbnails with their number and video id ONLY
     (no titles, scores, channels or top/bottom), so your marks cannot be biased."""
     paths = df.set_index("video_id").thumb_path
-    meaning = "".join(f"<li><b>{html.escape(e)}</b>: {html.escape(yes)}</li>" for e, (yes, _) in cfg["elements"].items())
+    meaning = "".join(f"<li><b>{html.escape(e)}</b>: {html.escape(yes)}</li>" for e, (yes, _) in _clip_pairs(cfg).items())
     figs = "".join(
         f"<figure style='display:inline-block;margin:6px;text-align:center'>"
         f"<img src='{os.path.relpath(abs_path(cfg, paths[v]), cfg['out'])}' width='320'>"
@@ -164,7 +179,7 @@ def hand_labels(cfg, df) -> pd.DataFrame | None:
     sample = label_sample(df, cfg)
     label_page(cfg, df, sample)
     path = cfg["processed"] / "element_labels.csv"
-    elements = list(cfg["elements"])
+    elements = list(_clip_pairs(cfg))
     if path.exists():
         lab = pd.read_csv(path, dtype=str, keep_default_na=False)
         cols = [c for c in lab.columns if c != "video_id"]
@@ -201,7 +216,7 @@ def best_cut(scores, truth):
 
 def calibrate_cuts(P: pd.DataFrame, ids, labels, cfg) -> dict:
     cuts = {}
-    for e in cfg["elements"]:
+    for e in _clip_pairs(cfg):
         if labels is None or labels[e].notna().sum() == 0:
             cuts[e] = dict(cut=0.5, agreement=None, n_labeled=0, status="default_0.5")
             continue
@@ -220,24 +235,74 @@ def load_cuts(cfg) -> dict:
     return {e: saved.get(e, dict(cut=0.5, agreement=None, n_labeled=0, status="default_0.5")) for e in cfg["elements"]}
 
 
-def element_scores(cfg) -> pd.DataFrame:
+
+def accuracy(has: pd.DataFrame, ids, cfg) -> dict:
+    """Report only: agreement of yes/no with the checked labels (accuracy_labels), next to the baseline.
+
+    Baseline = "always give the most common answer". Elements without a label column are left out.
+    """
+    rel = str(cfg.get("accuracy_labels") or "")
+    path = cfg["base"] / rel if rel else None
+    if path is None or not path.exists():
+        return {}
+    lab = pd.read_csv(path, dtype=str, keep_default_na=False)
+    row = pd.Index(pd.Series(ids).astype(str)).get_indexer(lab.video_id.astype(str))
+    out = {}
+    for e in has.columns:
+        if e not in lab:
+            continue
+        truth = np.array([_parse(x, v, e) for x, v in zip(lab[e], lab.video_id)])
+        ok = (~np.isnan(truth)) & (row >= 0)                     # marked cells of thumbnails in this run
+        if not ok.any():
+            continue
+        t, pred = truth[ok].astype(bool), has[e].to_numpy()[row[ok]].astype(bool)
+        out[e] = dict(n_labeled=int(ok.sum()), agreement=round(float((pred == t).mean()), 3),
+                      baseline=round(float(max(t.mean(), 1 - t.mean())), 3),
+                      misses=int((t & ~pred).sum()), false_yes=int((~t & pred).sum()))
+    return out
+
+
+def element_scores(cfg, vlm_get=None) -> pd.DataFrame:
     df = load_labeled(cfg)
-    X = load_fingerprints(cfg, df.video_id)           # raw fingerprints, matched by video id
-    rng = np.random.default_rng(cfg["seed"])
-    P = _fake_element_probs(df, cfg, rng) if cfg["mode"] == "fake" else _clip_element_probs(X, cfg)
-    P = P.round(3)                                    # the same numbers that are saved in elements.csv
-    labels = hand_labels(cfg, df)
-    cuts = calibrate_cuts(P, df.video_id, labels, cfg)
+    kinds = cfg["element_kind"]
+    own = [e for e in cfg["elements"] if kinds[e] != "measured"]
+    meas = [e for e in cfg["elements"] if kinds[e] == "measured"]
+    P, cuts, labels = pd.DataFrame(index=range(len(df))), {}, None
+    if own and kinds[own[0]] == "clip":                          # run v0 method: CLIP phrase pairs + calibrated cut
+        X = load_fingerprints(cfg, df.video_id)                  # raw fingerprints, matched by video id
+        rng = np.random.default_rng(cfg["seed"])
+        P = (_fake_element_probs(df, cfg, rng) if cfg["mode"] == "fake" else _clip_element_probs(X, cfg)).round(3)
+        labels = hand_labels(cfg, df)
+        cuts = calibrate_cuts(P, df.video_id, labels, cfg)
+    elif own:                                                    # SmolVLM2 yes-probability, yes = > 0.5
+        if cfg["mode"] == "fake":
+            fake = labeller.FakeVLM(df.set_index("video_id").fake_style, cfg["seed"])
+            factory = lambda: fake                               # noqa: E731
+        else:
+            factory = vlm_get
+        P = labeller.answers(cfg, df, factory).round(3)
+        cuts = {e: dict(cut=0.5, status="fixed_0.5") for e in own}
+    has = pd.DataFrame({e: P[e] > cuts[e]["cut"] for e in own}, index=P.index)   # present = score above its cut
+    if meas:                                                     # pixel features: above the channel's median
+        raw = measured.measure(cfg, df)
+        p_m, has_m = measured.within_channel(raw, df.channel_handle)
+        P = pd.concat([P, p_m.round(3)], axis=1)
+        has = pd.concat([has, has_m], axis=1)
+        cuts.update({e: dict(cut=0.5, status="measured") for e in meas})   # p_ = rank: 0.5 ≈ the channel's median
+    if not own or kinds[own[0]] != "clip":                        # report-only accuracy (never sets a cut)
+        for e, a in accuracy(has, df.video_id, cfg).items():
+            cuts[e].update(a)
+    P, has = P[list(cfg["elements"])], has[list(cfg["elements"])]
     (cfg["processed"] / "element_cuts.json").write_text(json.dumps(cuts, indent=2))
-    has = pd.DataFrame({e: P[e] > cuts[e]["cut"] for e in cfg["elements"]})   # present = score above its cut
     out = pd.concat([df[["video_id"]], P.add_prefix("p_"), has.add_prefix("has_")], axis=1)
     out.to_csv(cfg["processed"] / "elements.csv", index=False)
 
     share = has.mean()
     table = pd.DataFrame(cuts).T.assign(share=share.round(2))
-    print("  element cuts (agreement = share of your marks the cut gets right):")
+    print("  elements (status · share present" + (" · accuracy on the checked labels vs baseline" if
+                                                  "baseline" in table else "") + "):")
     print("  " + table.to_string().replace("\n", "\n  "))
-    if labels is None:
+    if own and kinds[own[0]] == "clip" and labels is None:
         print("  WARNING: no hand labels yet → cut 0.5 for every element (fine for test runs, not for results).\n"
               "  → open outputs/label_elements.html, fill data/processed/element_labels.csv, "
               "re-run --from m4 --until m4")
@@ -246,13 +311,21 @@ def element_scores(cfg) -> pd.DataFrame:
         print(f"  unreliable (agreement < {cfg['element_min_agreement']:.0%}, not compared in M5): {bad}")
     odd = share[(share < cfg["element_min_share"]) | (share > cfg["element_max_share"])]
     if len(odd):
-        print(f"  uninformative (almost never / almost always present): {list(odd.index)}")
+        print(f"  uninformative over all thumbnails (M5 decides on the compared ones): {list(odd.index)}")
     return out
 
 
 def run(cfg):
-    group_names(cfg)
-    element_scores(cfg)
+    model = {}
+
+    def vlm_get():                               # SmolVLM2 is loaded once, and only if it is needed
+        if "vlm" not in model:
+            model["vlm"] = labeller.SmolVLM2(cfg)
+        return model["vlm"]
+
+    group_names(cfg, vlm_get)
+    element_scores(cfg, vlm_get)
     from .m7_show import check_pages          # imported here to avoid a circular import
     check_pages(cfg)
-    print("  label page (video ids only): outputs/label_elements.html · your marks: data/processed/element_labels.csv")
+    if cfg["element_kind"] and "clip" in cfg["element_kind"].values():
+        print("  label page (video ids only): outputs/label_elements.html · your marks: data/processed/element_labels.csv")

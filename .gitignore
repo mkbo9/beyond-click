@@ -1,8 +1,8 @@
-# Secrets & Local Config (Kept strictly on this machine)
+# Secrets and local config (kept on this machine)
 .env
 .env.*
+!.env.example
 channels.local.yaml
-#config.yaml
 
 # Python / uv
 .venv/
@@ -11,34 +11,34 @@ __pycache__/
 .pytest_cache/
 .ipynb_checkpoints/
 
-# Private or regenerable data (Ignore all contents recursively)
+# Private or regenerable data (all contents ignored)
 data/**
 models/**
 outputs/**
 logs/**
 
-#  keep all the empty folders visible
+# Keep the empty folders and their placeholder files
 !data/**/
 !models/**/
 !outputs/**/
 !logs/**/
-
-# keep the placeholder files
 !**/.gitkeep
 
-# OS / Editor
+# OS / editor
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
 
-#extra
-docs/*.md
+# Local-only docs
+docs/ANALYSIS_PLAN.md
+docs/FAKE_RUN.md
+docs/INTERFACES.md
+docs/PIPELINE.md
+
+# Local runs, archives, helper scripts, Windows junk
 .fake_run/
-code.zip
+archive/
+smoke/
+*.zip
 *:Zone.Identifier
-
-
-# local machine checks
-smoke/t2_clip.py
-smoke/t2b_device.py
