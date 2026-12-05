@@ -1,6 +1,9 @@
 # Beyond Click — all settings in one place. Change values here, not in code.
 # do not change them after you have looked at real top/bottom results.
-analysis_version: 1
+analysis_version: 2         # run v1 (run v0 = tag analysis-v0, analysis_version 1)
+run_id: v1-explore          # output folders: data/interim/run-<id>/, data/processed/run-<id>/, outputs/run-<id>/, models/run-<id>/
+                            # run_id v0 = the original folders (data/interim/, data/processed/, outputs/, models/)
+run_note: "EXPLORATORY (run v0 data)"   # shown on every output page and in the summary; empty = none
 
 mode: real                 # real = YouTube Data API + models · fake = offline test data (written to .fake_run/)
 seed: 42
@@ -33,25 +36,47 @@ kmeans_k_range: [10, 25]     # M0: 3–12 · full run: [10, 25]
 channel_dominated_share: 0.60   # a group is "one channel's look" if one channel supplies more than this
 
 # --- M4 Describe --------------------------------------------------------------
-use_vlm: false              # false = skip SmolVLM2, name groups by hand in data/processed/group_names.csv
+use_vlm: true               # true = SmolVLM2 names the groups · false = name groups by hand (final_name in group_names.csv)
 vlm_model: HuggingFaceTB/SmolVLM2-2.2B-Instruct
+vlm_local_dir: models/smolvlm2   # used instead of the download if it holds the model (relative to the repo)
 vlm_image_edge: 384         # one patch per thumbnail (fast)
 vlm_image_splitting: false
 images_per_group: 6
-vlm_prompt: "These YouTube thumbnails belong to one visual group. In under 8 words, name the visual elements they share (people, objects, text, layout, colours)."
-# Each element = [describes it, describes an alternative]. CLIP decides which fits better.
-elements:
+vlm_prompt: "These thumbnails belong to one visual group. In under 8 words, name the visual elements they share (people, objects, text, layout, colours)."
+reference_names: data/processed/group_names.csv   # hand names shown next to the SmolVLM2 names if the grouping is the same; empty = none
+
+# Elements. labeller: smolvlm2 = yes/no questions below (yes = P(yes) / (P(yes) + P(no)) > 0.5, no tuned cut)
+#                    clip     = phrase pairs in clip_elements, cut calibrated on hand labels (run v0 method)
+labeller: smolvlm2
+questions:                  # one question per prompt; short plain wording
+  face:             "Is there a human face in this image?"
+  big_text:         "Is there large text written on this image?"
+  product_in_hand:  "Is a person holding a device in their hand?"
+  smiling:          "Is a person smiling?"
+  several_products: "Are three or more products shown in this image?"
+  question_text:    "Is the written text a question?"
+  screenshot:       "Does this image show a screenshot of an app, website or software?"
+  outdoor:          "Is this an outdoor scene?"
+# Measured from pixels (no model): yes = above the channel's median (p_ = rank within the channel, 0-1)
+measured: [colourfulness, brightness, contrast, clutter]
+# Accuracy check only (never sets a cut with labeller smolvlm2): the 40 checked labels of run v0
+accuracy_labels: data/processed/element_labels.csv
+# Each CLIP element = [describes it, describes an alternative]. Used only with labeller: clip.
+clip_elements:
   face:            ["a thumbnail with a real person's face", "a thumbnail showing only gadgets or screens"]
   big_text:        ["a thumbnail with large bold text", "a thumbnail with no text"]
   product_in_hand: ["a hand holding a gadget up to the camera", "a gadget lying on a table"]
   open_box:        ["an open box or packaging", "no box or packaging"]
   bright_colours:  ["a very colourful, saturated image", "a dull, muted image"]
-# Element cut: calibrated on hand labels (outputs/label_elements.html → data/processed/element_labels.csv).
+# CLIP element cut: calibrated on hand labels (label_elements.html → element_labels.csv). Labeller clip only.
 label_sample_n: 40          # thumbnails to mark by hand (random, fixed seed)
-element_min_agreement: 0.75 # below this agreement with the hand labels → element "unreliable", not compared
+element_min_agreement: 0.75 # below this agreement with the hand labels → element "unreliable", not compared (clip only)
 element_min_share: 0.05     # elements present in fewer / more thumbnails than this are "uninformative"
 element_max_share: 0.95
 
 # --- M5 Compare ---------------------------------------------------------------
 permutation_n: 5000
 fdr_alpha: 0.10
+
+# --- M6 Predict ---------------------------------------------------------------
+model_shuffles: 100         # shuffled-label runs per model (its own noise check and p)

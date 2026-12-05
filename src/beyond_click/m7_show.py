@@ -24,7 +24,11 @@ def _load(cfg):
 
 
 def _banner(cfg) -> str:
-    return "FAKE DATA: test run, not real results" if cfg["mode"] == "fake" else ""
+    """FAKE in fake mode; otherwise the run note from config.yaml (e.g. EXPLORATORY), shown on every page."""
+    note = str(cfg.get("run_note") or "")
+    if cfg["mode"] == "fake":
+        return "FAKE DATA: test run, not real results" + (f" · {note}" if note else "")
+    return note
 
 
 # Verdict → colour + marker shape + text, so the chart never relies on colour alone (colour-blind safe)
@@ -207,92 +211,79 @@ def compare_chart(cfg, comp):
 
 
 def model_chart(cfg, pred, d=None):
-    """Per-channel average AUC per model, next to the shuffled-labels check and the 0.5 line."""
+    """AUC per model (average over test channels) next to that model's own shuffled-labels check."""
     import plotly.graph_objects as go
     p = pred.iloc[::-1].reset_index(drop=True)                # first model at the top
-    shuffled = p.model.str.startswith("shuffled")
-    fig = go.Figure(go.Bar(
-        x=p.auc, y=p.model, orientation="h", marker=dict(color=[GRAY if s else BLUE for s in shuffled]),
-        text=[f"{a:.2f}" + ("  (check)" if s else "") for a, s in zip(p.auc, shuffled)],
-        textposition="inside", insidetextanchor="start", textfont=dict(color="white", size=14),  # clear of whiskers
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        x=p.auc, y=p.model, orientation="h", marker=dict(color=BLUE), name="model",
+        text=[f"{a:.2f} · p = {q:.3f}" for a, q in zip(p.auc, p.p)],
+        textposition="inside", insidetextanchor="start", textfont=dict(color="white", size=14),
         error_x=dict(type="data", symmetric=False, array=p.auc_max_channel - p.auc,
                      arrayminus=p.auc - p.auc_min_channel, color="#374151", thickness=1.5),
-        customdata=list(zip(p.auc_pooled, p.auc_min_channel, p.auc_max_channel)),
+        customdata=list(zip(p.auc_pooled, p.auc_min_channel, p.auc_max_channel, p.p, p.n_shuffles)),
         hovertemplate="<b>%{y}</b><br>average per channel %{x:.3f}<br>pooled %{customdata[0]:.3f}"
                       "<br>whisker: worst channel %{customdata[1]:.3f} – best channel %{customdata[2]:.3f}"
-                      "<br>(shuffled row: lowest – highest of 20 runs)<extra></extra>"))
-    # noise band = where the shuffled-labels check landed (lowest to highest of its 20 runs):
-    # a model whose bar ends inside this band is indistinguishable from "no pattern at all"
-    if shuffled.any():
-        s = p[shuffled].iloc[0]
-        fig.add_shape(type="rect", x0=s.auc_min_channel, x1=s.auc_max_channel, xref="x", y0=0, y1=1, yref="paper",
-                      layer="below", line=dict(width=0), fillcolor="rgba(156,163,175,0.25)")
-        fig.add_annotation(x=s.auc_max_channel, y=1, xref="x", yref="paper", yanchor="bottom", xanchor="left",
-                           showarrow=False, font=dict(size=12, color="#4b5563"),
-                           text=f"noise band {s.auc_min_channel:.2f}–{s.auc_max_channel:.2f} (shuffled labels, 20 runs)")
-    # 0.5 line drawn as an explicit shape on top of the bars, so it stays visible
+                      "<br>p = %{customdata[3]:.3f} (%{customdata[4]} shuffles)<extra></extra>"))
+    # each model's own noise check: mean (diamond) and middle 95% (bar) of its shuffled-label runs
+    fig.add_trace(go.Scatter(
+        x=p.shuffled_mean, y=p.model, mode="markers", name="same model, shuffled labels",
+        marker=dict(symbol="diamond", size=11, color=GRAY, line=dict(width=1, color="#374151")),
+        error_x=dict(type="data", symmetric=False, array=p.shuffled_high - p.shuffled_mean,
+                     arrayminus=p.shuffled_mean - p.shuffled_low, color=GRAY, thickness=6, width=0),
+        hovertemplate="<b>%{y}</b><br>shuffled labels: mean %{x:.3f}<extra></extra>"))
     fig.add_shape(type="line", x0=0.5, x1=0.5, xref="x", y0=0, y1=1, yref="paper", layer="above",
                   line=dict(color="#111827", width=2, dash="dash"))
     fig.add_annotation(x=0.5, y=1, xref="x", yref="paper", yanchor="bottom", xanchor="right", showarrow=False,
                        text="0.5 = coin flip ")
-    fig.update_layout(template="simple_white", height=120 + 70 * len(p), margin=dict(l=10, r=30, t=40, b=50),
+    fig.update_layout(template="simple_white", height=160 + 80 * len(p), margin=dict(l=10, r=30, t=40, b=80),
                       xaxis=dict(range=[0, 1.05], title="AUC (average over test channels; 1 = perfect, 0.5 = coin flip)"),
-                      yaxis=dict(title=None), showlegend=False)
+                      yaxis=dict(title=None), legend=dict(orientation="h", y=-0.25), barmode="overlay")
+    n = int(p.n_shuffles.max()) if len(p) else 0
     intro = ("<p>Each model is tested on channels it never saw in training. AUC = how often the model ranks a "
              "channel's top thumbnail above one of its bottom thumbnails (0.5 = coin flip, 1 = always right). "
              "Bar = AUC averaged over the test channels. <b>Whisker = worst to best single channel</b> (how much "
              "channels differ), not an error bar.</p>"
-             "<p>Gray bar = sanity check: the same model trained on top/bottom labels shuffled at random inside each "
-             "channel (20 runs). <b>Gray band = noise band</b>: lowest to highest of those 20 runs, i.e. what "
-             "\"no pattern at all\" looks like. A model bar that ends to the right of the band found a pattern; "
-             "how far right says how strong it is.</p>")
+             f"<p>Gray diamond + band = <b>the same model's own sanity check</b>: retrained on top/bottom labels "
+             f"shuffled at random inside each channel, {n} times (diamond = mean, band = middle 95%). "
+             "p = share of shuffled runs that scored at least as high as the real model. "
+             "A bar that ends right of its band found a pattern; inside the band = no better than chance.</p>")
     parts = [("Average over channels, all models", "", fig)]
-    per_channel = _channel_auc_fig(cfg, d, p[shuffled].iloc[0] if shuffled.any() else None) if d is not None else None
+    per_channel = _channel_auc_fig(cfg, d) if d is not None else None
     if per_channel is not None:
-        parts.append(("AUC per channel: fingerprint model (the headline)",
-                      "<p>One dot per channel = that channel's AUC, from a model that never saw the channel "
-                      "(predictions.csv). Sorted from worst to best. The dashed blue line is their average "
-                      "(= the headline bar above). Only the fingerprint model: the other models' per-channel scores are "
-                      "not saved.</p>", per_channel))
+        parts.append(("AUC per channel, every model",
+                      "<p>One dot per channel and model (outputs/predict_channels.csv), from models that never saw "
+                      "the channel. Channels sorted by the fingerprint model.</p>", per_channel))
     _chart_page(cfg, "model.html", "Model test on unseen channels", intro, parts)
 
 
-def _channel_auc_fig(cfg, d, shuffled_row):
-    """Dot per channel: AUC of the fingerprint model on that channel (display only, from predictions.csv)."""
+def _channel_auc_fig(cfg, d):
+    """Dot per channel and model: AUC on that channel (from predict_channels.csv)."""
     import plotly.graph_objects as go
-    from sklearn.metrics import roc_auc_score
-    path = cfg["processed"] / "predictions.csv"
+    path = cfg["out"] / "predict_channels.csv"
     if not path.exists():
         return None
-    pr = pd.read_csv(path).merge(d[["video_id", "channel_handle"]], on="video_id", how="left")
-    alias = aliases(cfg, d.channel_handle.unique())
-    rows = []
-    for h, s in pr.groupby("channel_handle"):
-        y = (s.label == "top").astype(int)
-        if y.nunique() == 2:
-            n_t, n_b = int(y.sum()), int((1 - y).sum())
-            a = roc_auc_score(y, s.p_top)
-            rows.append(dict(ch=alias[h], auc=a, n_top=n_t, n_bottom=n_b, pairs=n_t * n_b, right=a * n_t * n_b))
-    if not rows:
+    t = pd.read_csv(path)
+    if t.empty:
         return None
-    t = pd.DataFrame(rows).sort_values("auc").reset_index(drop=True)
-    fig = go.Figure(go.Scatter(
-        x=t.auc, y=t.ch, mode="markers", marker=dict(color=[BLUE if a > 0.5 else ORANGE for a in t.auc], size=12),
-        customdata=list(zip(t.n_top, t.n_bottom, t.right.round(0), t.pairs)),
-        hovertemplate="<b>%{y}</b>: AUC %{x:.3f}<br>%{customdata[0]} top × %{customdata[1]} bottom = "
-                      "%{customdata[3]} pairs<br>top ranked higher in ≈ %{customdata[2]} of them<extra></extra>"))
-    if shuffled_row is not None:
-        fig.add_shape(type="rect", x0=shuffled_row.auc_min_channel, x1=shuffled_row.auc_max_channel, xref="x",
-                      y0=0, y1=1, yref="paper", layer="below", line=dict(width=0), fillcolor="rgba(156,163,175,0.25)")
+    alias = aliases(cfg, d.channel_handle.unique())
+    t["ch"] = t.channel_handle.map(alias)
+    first = t.model.iloc[0]
+    order = list(t[t.model == first].sort_values("auc").ch)
+    fig = go.Figure()
+    for (model, s), (col, sym) in zip(t.groupby("model", sort=False),
+                                      [(BLUE, "circle"), (ORANGE, "diamond"), ("#6b7280", "x")]):
+        fig.add_trace(go.Scatter(
+            x=s.auc, y=s.ch, mode="markers", name=model, marker=dict(color=col, symbol=sym, size=11),
+            customdata=list(zip(s.n_top, s.n_bottom)),
+            hovertemplate=f"<b>%{{y}}</b> · {model}: AUC %{{x:.3f}}<br>%{{customdata[0]}} top × "
+                          "%{customdata[1]} bottom<extra></extra>"))
     fig.add_shape(type="line", x0=0.5, x1=0.5, xref="x", y0=0, y1=1, yref="paper",
                   line=dict(color="#111827", width=2, dash="dash"))
-    fig.add_shape(type="line", x0=t.auc.mean(), x1=t.auc.mean(), xref="x", y0=0, y1=1, yref="paper",
-                  line=dict(color=BLUE, width=2, dash="dot"))
-    fig.add_annotation(x=t.auc.mean(), y=1, xref="x", yref="paper", yanchor="bottom", xanchor="left",
-                       showarrow=False, text=f" average {t.auc.mean():.3f}", font=dict(color=BLUE))
-    fig.update_layout(template="simple_white", height=120 + 24 * len(t), margin=dict(l=10, r=30, t=30, b=50),
-                      xaxis=dict(range=[0, 1.05], title="AUC on this channel (0.5 = coin flip; blue dot = above 0.5)"),
-                      yaxis=dict(categoryorder="array", categoryarray=list(t.ch), title=None), showlegend=False)
+    fig.update_layout(template="simple_white", height=160 + 26 * len(order), margin=dict(l=10, r=30, t=30, b=80),
+                      xaxis=dict(range=[0, 1.05], title="AUC on this channel (0.5 = coin flip)"),
+                      yaxis=dict(categoryorder="array", categoryarray=order, title=None),
+                      legend=dict(orientation="h", y=-0.2))
     return fig
 
 
@@ -326,9 +317,13 @@ def _page(cfg, title, body, blind=False) -> str:
 def gallery(cfg, d, n=12, blind=False, filename="gallery.html"):
     """Per group: the most typical thumbnails. Use it to check and fix the group names."""
     parts = []
-    for _, g in d[d.group >= 0].groupby("group"):              # by group number: g0, g1, g2 … (not g0, g10)
+    names = pd.read_csv(cfg["processed"] / "group_names.csv", keep_default_na=False)
+    ref = dict(zip(names.group, names.reference_name)) if "reference_name" in names else {}
+    for gid, g in d[d.group >= 0].groupby("group"):            # by group number: g0, g1, g2 … (not g0, g10)
         name = g.group_name.iloc[0]
         info = f"{len(g)} thumbnails · {g.channel_handle.nunique()} channels"
+        if ref.get(gid):                                       # hand name of an earlier run, same grouping
+            info = f"hand name (earlier run): <b>{html.escape(str(ref[gid]))}</b> · " + info
         if not blind:
             info += f" · {g.label.value_counts().to_dict()}"
         parts.append(f"<h2>{html.escape(name)}</h2><p>{info}</p><div>")
@@ -339,25 +334,36 @@ def gallery(cfg, d, n=12, blind=False, filename="gallery.html"):
 
 
 def element_gallery(cfg, d, n=10, blind=False, filename="elements.html"):
-    """Per element: the thumbnails scored highest, nearest the cut and lowest. Use it to check the scores by eye."""
+    """Per element: the n most "yes", the n nearest 0.5 / the cut and the n most "no". Check the answers by eye."""
     el = merge_checked(d, cfg, "elements.csv", "m4")
     cuts = load_cuts(cfg)
+    kinds = cfg.get("element_kind", {})
     parts = []
     for name in cfg["elements"]:
         share = el[f"has_{name}"].mean()
         cut, status = cuts[name]["cut"], cuts[name]["status"]
-        parts.append(f"<h2>{html.escape(name)}</h2><p>present in {share:.0%} of thumbnails · cut {cut:.3f} ({status}) · "
-                     f"phrases: {html.escape(' / '.join(cfg['elements'][name]))}</p>")
+        meaning = cfg["elements"][name]
+        meaning = " / ".join(meaning) if isinstance(meaning, (list, tuple)) else str(meaning)
+        kind = kinds.get(name, "clip")
+        how = {"question": "SmolVLM2 yes-probability; yes = above 0.5",
+               "measured": "rank within the channel; yes = above the channel's median",
+               }.get(kind, f"CLIP score; yes = above the cut {cut:.3f} ({status})")
+        acc = cuts[name].get("agreement")
+        acc_txt = (f" · checked labels: {acc:.0%} right (baseline {cuts[name]['baseline']:.0%}, "
+                   f"n = {cuts[name]['n_labeled']})" if acc is not None and "baseline" in cuts[name] else "")
+        parts.append(f"<h2>{html.escape(name)}</h2><p><i>{html.escape(meaning)}</i><br>present in {share:.0%} of "
+                     f"thumbnails · {html.escape(how)}{html.escape(acc_txt)}</p>")
         col = f"p_{name}"
         # thumbnails whose score is closest to the cut: shows whether the yes/no line is in the right place
         near = el.loc[(el[col] - cut).abs().sort_values().index[:n]].sort_values(col, ascending=False)
-        for title, part in (("Highest scores (should show it)", el.nlargest(n, col)),
-                            (f"Near the cut {cut:.3f} (score above the cut = counted as present, below = absent)", near),
-                            ("Lowest scores (should NOT show it)", el.nsmallest(n, col))):
-            imgs = "".join(_img(cfg, r, blind, caption=f"{getattr(r, col):.2f} · {'yes' if getattr(r, col) > cut else 'no'}")
+        for title, part in (("Most \"yes\" (should show it)", el.nlargest(n, col)),
+                            (f"Near the cut {cut:.2f} (the unsure ones)", near),
+                            ("Most \"no\" (should NOT show it)", el.nsmallest(n, col))):
+            imgs = "".join(_img(cfg, r, blind, caption=f"{getattr(r, col):.2f} · "
+                                                       f"{'yes' if getattr(r, 'has_' + name) else 'no'}")
                            for r in part.itertuples())   # score + yes/no under every image
             parts.append(f"<h4>{title}</h4><div>{imgs}</div>")
-    (cfg["out"] / filename).write_text(_page(cfg, "Elements: do the scores match what you see?", "".join(parts), blind),
+    (cfg["out"] / filename).write_text(_page(cfg, "Elements: do the answers match what you see?", "".join(parts), blind),
                                      encoding="utf-8")
 
 
@@ -389,7 +395,9 @@ def summary(cfg, d, comp, pred):
                                                        for _, r in hits.iterrows()) or "none"))
     if len(pred):
         lines += ["", "**Model test on unseen channels (AUC averaged per channel; 0.5 = coin flip):**"]
-        lines += [f"- {r['model']}: {r['auc']:.2f}" for _, r in pred.iterrows()]
+        lines += [f"- {r['model']}: {r['auc']:.2f} (own shuffled check {r['shuffled_mean']:.2f}, "
+                  f"95% of shuffles {r['shuffled_low']:.2f}–{r['shuffled_high']:.2f}, p = {r['p']:.3f})"
+                  for _, r in pred.iterrows()]
     lines += ["", "Association only: topic, title and timing also affect views."]
     (cfg["out"] / "summary.md").write_text("\n".join(lines))
     print("\n".join(lines))

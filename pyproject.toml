@@ -50,3 +50,6 @@ triton-xpu = [{ index = "pytorch-xpu" }]
 dev = [
     "pytest>=9.2.0",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

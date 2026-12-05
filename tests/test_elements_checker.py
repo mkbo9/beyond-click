@@ -1,4 +1,6 @@
-"""Checks of the calibrated element cut (label page, labels file, cuts, M5 verdict) and the checker.
+"""Checks of the calibrated CLIP element cut (label page, labels file, cuts, M5 verdict) and the checker.
+
+These tests use the run v0 method (labeller: clip, no measured features).
 
 Runs the fake chain in a temporary folder, so the .fake_run/ folder is not changed. Run: uv run pytest
 """
@@ -16,6 +18,8 @@ from beyond_click import checker, config, m1_collect, m2_label, m3_group, m4_des
 @pytest.fixture(scope="module")
 def cfg(tmp_path_factory):
     c = config.load(fake=True)
+    c.update(labeller="clip", measured=[])                # run v0 method
+    config.set_elements(c)
     base = tmp_path_factory.mktemp("fake")              # own folder: the tests never touch .fake_run/
     c.update(base=base, thumbs=base / "data/raw", interim=base / "data/interim", processed=base / "data/processed",
              models=base / "models", out=base / "outputs", logs=base / "logs", root=base)
@@ -98,6 +102,7 @@ def test_labels_for_another_video_list_are_set_aside(cfg):
 
 
 def test_checker_is_trained_in_m6_and_scores_a_thumbnail(cfg):
+    m5_compare.run(cfg)                                   # M6 uses only the elements M5 compared
     m6_predict.run(cfg)
     assert (cfg["models"] / "checker.joblib").exists()
     image = cfg["thumbs"] / "c0v001.jpg"
