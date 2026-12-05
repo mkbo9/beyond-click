@@ -4,6 +4,7 @@ report-only accuracy, every model with its own shuffled check, checker without S
 Runs the fake chain in a temporary folder, so the .fake_run/ folder is not changed. Run: uv run pytest
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -33,11 +34,11 @@ def cfg(tmp_path_factory):
 def test_run_id_gives_own_folders(tmp_path):
     cfg_file = tmp_path / "c.yaml"
     text = (Path(__file__).parents[1] / "config.yaml").read_text()
-    cfg_file.write_text(text.replace("run_id: v1-explore", "run_id: v9-test"))
+    cfg_file.write_text(re.sub(r"(?m)^run_id: \S+", "run_id: v9-test", text))
     c = config.load(cfg_file, fake=True)
     assert c["out"].name == "run-v9-test" and c["processed"].name == "run-v9-test" and c["interim"].name == "run-v9-test"
     assert c["thumbs"].name == "raw"                                   # thumbnails are shared
-    cfg_file.write_text(text.replace("run_id: v1-explore", "run_id: v0"))
+    cfg_file.write_text(re.sub(r"(?m)^run_id: \S+", "run_id: v0", text))
     c0 = config.load(cfg_file, fake=True)
     assert c0["out"].name == "outputs" and c0["processed"].name == "processed"   # v0 = the original folders
 

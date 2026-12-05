@@ -1,9 +1,9 @@
 # Beyond Click — all settings in one place. Change values here, not in code.
 # do not change them after you have looked at real top/bottom results.
 analysis_version: 2         # run v1 (run v0 = tag analysis-v0, analysis_version 1)
-run_id: v1-explore          # output folders: data/interim/run-<id>/, data/processed/run-<id>/, outputs/run-<id>/, models/run-<id>/
+run_id: v1                  # output folders: data/interim/run-<id>/, data/processed/run-<id>/, outputs/run-<id>/, models/run-<id>/
                             # run_id v0 = the original folders (data/interim/, data/processed/, outputs/, models/)
-run_note: "EXPLORATORY (run v0 data)"   # shown on every output page and in the summary; empty = none
+run_note: ""                            # shown on every output page and in the summary; empty = none
 
 mode: real                 # real = YouTube Data API + models · fake = offline test data (written to .fake_run/)
 seed: 42
