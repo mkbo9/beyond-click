@@ -57,6 +57,9 @@ questions:                  # one question per prompt; short plain wording
   question_text:    "Is the written text a question?"
   screenshot:       "Does this image show a screenshot of an app, website or software?"
   outdoor:          "Is this an outdoor scene?"
+  comparison:       "Are two products shown side by side to compare them?"
+  plain_background: "Is the background a single plain colour?"
+  thinking:         "Is a person touching their chin or face with their hand?"
 # Measured from pixels (no model): yes = above the channel's median (p_ = rank within the channel, 0-1)
 measured: [colourfulness, brightness, contrast, clutter]
 # Accuracy check only (never sets a cut with labeller smolvlm2): the 40 checked labels of run v0
