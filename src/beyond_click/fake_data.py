@@ -7,7 +7,7 @@ Each fake channel also has its own background tint (its 'house style'), like rea
 """
 import numpy as np
 import pandas as pd
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 from .config import rel_path
 
@@ -31,6 +31,16 @@ def draw(style: str, tint, rng) -> Image.Image:
     else:                                         # an open brown box
         d.polygon([(90, 80), (230, 80), (215, 165), (105, 165)], fill=(181, 131, 90))
         d.polygon([(90, 80), (60, 45), (150, 45), (160, 80)], fill=(160, 112, 75))
+        # random subset of augmentations, applied in random order
+    if rng.random() < 0.2:
+        augs = [
+            ImageOps.mirror,  # horizontal mirror
+            lambda im: im.rotate(180),  # 180° flip
+            ImageOps.invert,  # color inversion
+        ]
+        k = int(rng.integers(1, len(augs) + 1))  # at least one
+        for i in rng.permutation(len(augs))[:k]:
+            img = augs[i](img)
     return img
 
 
