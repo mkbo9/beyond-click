@@ -1,0 +1,15 @@
+part,stage,count
+channels,names tried,110
+channels,real channels,87
+channels,pass volume + topic,31
+channels,pass niche check,30
+channels,new after variety rule,24
+channels,in the run (+ 13 earlier channels),37
+videos skipped,short video,5761
+videos skipped,too new,1929
+videos skipped,too old,302
+videos skipped,live stream or premiere,186
+thumbnails,"kept (long, 6–36 months, ≤ 200 per channel)",6656
+thumbnails,top 20% of the channel,1339
+thumbnails,middle (not compared),3978
+thumbnails,bottom 20% of the channel,1339
