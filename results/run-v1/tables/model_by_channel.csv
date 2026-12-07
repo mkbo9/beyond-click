@@ -1,0 +1,149 @@
+model,alias,new,auc,n_top,n_bottom
+fingerprint model (channel-centred),ch17,True,0.4275,40,40
+fingerprint model (channel-centred),ch32,True,0.5349,31,31
+fingerprint model (channel-centred),ch34,True,0.5878,30,30
+fingerprint model (channel-centred),ch24,True,0.5188,40,40
+fingerprint model (channel-centred),ch29,True,0.4861,36,36
+fingerprint model (channel-centred),ch36,True,0.8388,26,26
+fingerprint model (channel-centred),ch33,True,0.7178,30,30
+fingerprint model (channel-centred),ch30,True,0.3976,35,35
+fingerprint model (channel-centred),ch16,True,0.5375,40,40
+fingerprint model (channel-centred),ch15,True,0.625,40,40
+fingerprint model (channel-centred),ch21,True,0.7263,40,40
+fingerprint model (channel-centred),ch37,True,0.5799,26,26
+fingerprint model (channel-centred),ch23,True,0.6262,40,40
+fingerprint model (channel-centred),ch01,False,0.5975,40,40
+fingerprint model (channel-centred),ch27,True,0.6375,40,40
+fingerprint model (channel-centred),ch35,True,0.5268,29,29
+fingerprint model (channel-centred),ch02,False,0.6312,40,40
+fingerprint model (channel-centred),ch20,True,0.5919,40,40
+fingerprint model (channel-centred),ch14,True,0.5825,40,40
+fingerprint model (channel-centred),ch18,True,0.6556,40,40
+fingerprint model (channel-centred),ch19,True,0.67,40,40
+fingerprint model (channel-centred),ch09,False,0.5711,30,30
+fingerprint model (channel-centred),ch28,True,0.6154,39,39
+fingerprint model (channel-centred),ch03,False,0.6,40,40
+fingerprint model (channel-centred),ch25,True,0.6312,40,40
+fingerprint model (channel-centred),ch13,False,0.5456,25,25
+fingerprint model (channel-centred),ch10,False,0.6584,33,33
+fingerprint model (channel-centred),ch08,False,0.6469,40,40
+fingerprint model (channel-centred),ch12,False,0.5621,26,26
+fingerprint model (channel-centred),ch06,False,0.62,30,30
+fingerprint model (channel-centred),ch07,False,0.64,40,40
+fingerprint model (channel-centred),ch26,True,0.415,40,40
+fingerprint model (channel-centred),ch22,True,0.6081,40,40
+fingerprint model (channel-centred),ch31,True,0.6961,33,33
+fingerprint model (channel-centred),ch05,False,0.6469,40,40
+fingerprint model (channel-centred),ch04,False,0.6156,40,40
+fingerprint model (channel-centred),ch11,False,0.4788,40,40
+"element-only, 12 elements (published 5% rule)",ch17,True,0.5419,40,40
+"element-only, 12 elements (published 5% rule)",ch32,True,0.4974,31,31
+"element-only, 12 elements (published 5% rule)",ch34,True,0.6044,30,30
+"element-only, 12 elements (published 5% rule)",ch24,True,0.4281,40,40
+"element-only, 12 elements (published 5% rule)",ch29,True,0.5401,36,36
+"element-only, 12 elements (published 5% rule)",ch36,True,0.8343,26,26
+"element-only, 12 elements (published 5% rule)",ch33,True,0.47,30,30
+"element-only, 12 elements (published 5% rule)",ch30,True,0.4106,35,35
+"element-only, 12 elements (published 5% rule)",ch16,True,0.5356,40,40
+"element-only, 12 elements (published 5% rule)",ch15,True,0.7031,40,40
+"element-only, 12 elements (published 5% rule)",ch21,True,0.6412,40,40
+"element-only, 12 elements (published 5% rule)",ch37,True,0.5237,26,26
+"element-only, 12 elements (published 5% rule)",ch23,True,0.5356,40,40
+"element-only, 12 elements (published 5% rule)",ch01,False,0.6181,40,40
+"element-only, 12 elements (published 5% rule)",ch27,True,0.5631,40,40
+"element-only, 12 elements (published 5% rule)",ch35,True,0.6088,29,29
+"element-only, 12 elements (published 5% rule)",ch02,False,0.5231,40,40
+"element-only, 12 elements (published 5% rule)",ch20,True,0.5587,40,40
+"element-only, 12 elements (published 5% rule)",ch14,True,0.6138,40,40
+"element-only, 12 elements (published 5% rule)",ch18,True,0.64,40,40
+"element-only, 12 elements (published 5% rule)",ch19,True,0.6062,40,40
+"element-only, 12 elements (published 5% rule)",ch09,False,0.5478,30,30
+"element-only, 12 elements (published 5% rule)",ch28,True,0.5845,39,39
+"element-only, 12 elements (published 5% rule)",ch03,False,0.6744,40,40
+"element-only, 12 elements (published 5% rule)",ch25,True,0.6637,40,40
+"element-only, 12 elements (published 5% rule)",ch13,False,0.704,25,25
+"element-only, 12 elements (published 5% rule)",ch10,False,0.7208,33,33
+"element-only, 12 elements (published 5% rule)",ch08,False,0.5288,40,40
+"element-only, 12 elements (published 5% rule)",ch12,False,0.5222,26,26
+"element-only, 12 elements (published 5% rule)",ch06,False,0.5189,30,30
+"element-only, 12 elements (published 5% rule)",ch07,False,0.6419,40,40
+"element-only, 12 elements (published 5% rule)",ch26,True,0.5387,40,40
+"element-only, 12 elements (published 5% rule)",ch22,True,0.4969,40,40
+"element-only, 12 elements (published 5% rule)",ch31,True,0.4656,33,33
+"element-only, 12 elements (published 5% rule)",ch05,False,0.5637,40,40
+"element-only, 12 elements (published 5% rule)",ch04,False,0.5769,40,40
+"element-only, 12 elements (published 5% rule)",ch11,False,0.555,40,40
+"fingerprint model, raw (not centred)",ch17,True,0.4287,40,40
+"fingerprint model, raw (not centred)",ch32,True,0.5432,31,31
+"fingerprint model, raw (not centred)",ch34,True,0.5844,30,30
+"fingerprint model, raw (not centred)",ch24,True,0.4875,40,40
+"fingerprint model, raw (not centred)",ch29,True,0.4846,36,36
+"fingerprint model, raw (not centred)",ch36,True,0.8107,26,26
+"fingerprint model, raw (not centred)",ch33,True,0.7244,30,30
+"fingerprint model, raw (not centred)",ch30,True,0.3894,35,35
+"fingerprint model, raw (not centred)",ch16,True,0.5244,40,40
+"fingerprint model, raw (not centred)",ch15,True,0.6144,40,40
+"fingerprint model, raw (not centred)",ch21,True,0.6744,40,40
+"fingerprint model, raw (not centred)",ch37,True,0.5976,26,26
+"fingerprint model, raw (not centred)",ch23,True,0.6119,40,40
+"fingerprint model, raw (not centred)",ch01,False,0.5506,40,40
+"fingerprint model, raw (not centred)",ch27,True,0.6362,40,40
+"fingerprint model, raw (not centred)",ch35,True,0.4946,29,29
+"fingerprint model, raw (not centred)",ch02,False,0.6081,40,40
+"fingerprint model, raw (not centred)",ch20,True,0.5844,40,40
+"fingerprint model, raw (not centred)",ch14,True,0.5625,40,40
+"fingerprint model, raw (not centred)",ch18,True,0.6075,40,40
+"fingerprint model, raw (not centred)",ch19,True,0.6125,40,40
+"fingerprint model, raw (not centred)",ch09,False,0.5333,30,30
+"fingerprint model, raw (not centred)",ch28,True,0.5904,39,39
+"fingerprint model, raw (not centred)",ch03,False,0.5931,40,40
+"fingerprint model, raw (not centred)",ch25,True,0.6094,40,40
+"fingerprint model, raw (not centred)",ch13,False,0.5184,25,25
+"fingerprint model, raw (not centred)",ch10,False,0.6382,33,33
+"fingerprint model, raw (not centred)",ch08,False,0.6012,40,40
+"fingerprint model, raw (not centred)",ch12,False,0.5089,26,26
+"fingerprint model, raw (not centred)",ch06,False,0.6633,30,30
+"fingerprint model, raw (not centred)",ch07,False,0.6338,40,40
+"fingerprint model, raw (not centred)",ch26,True,0.4125,40,40
+"fingerprint model, raw (not centred)",ch22,True,0.5744,40,40
+"fingerprint model, raw (not centred)",ch31,True,0.6612,33,33
+"fingerprint model, raw (not centred)",ch05,False,0.6275,40,40
+"fingerprint model, raw (not centred)",ch04,False,0.59,40,40
+"fingerprint model, raw (not centred)",ch11,False,0.4444,40,40
+"element-only, 15 elements (2% rule)",ch17,True,0.5325,40,40
+"element-only, 15 elements (2% rule)",ch32,True,0.4828,31,31
+"element-only, 15 elements (2% rule)",ch34,True,0.61,30,30
+"element-only, 15 elements (2% rule)",ch24,True,0.4313,40,40
+"element-only, 15 elements (2% rule)",ch29,True,0.5332,36,36
+"element-only, 15 elements (2% rule)",ch36,True,0.8314,26,26
+"element-only, 15 elements (2% rule)",ch33,True,0.49,30,30
+"element-only, 15 elements (2% rule)",ch30,True,0.3927,35,35
+"element-only, 15 elements (2% rule)",ch16,True,0.4844,40,40
+"element-only, 15 elements (2% rule)",ch15,True,0.7069,40,40
+"element-only, 15 elements (2% rule)",ch21,True,0.5881,40,40
+"element-only, 15 elements (2% rule)",ch37,True,0.4615,26,26
+"element-only, 15 elements (2% rule)",ch23,True,0.5556,40,40
+"element-only, 15 elements (2% rule)",ch01,False,0.5906,40,40
+"element-only, 15 elements (2% rule)",ch27,True,0.5625,40,40
+"element-only, 15 elements (2% rule)",ch35,True,0.5743,29,29
+"element-only, 15 elements (2% rule)",ch02,False,0.4988,40,40
+"element-only, 15 elements (2% rule)",ch20,True,0.5769,40,40
+"element-only, 15 elements (2% rule)",ch14,True,0.6038,40,40
+"element-only, 15 elements (2% rule)",ch18,True,0.65,40,40
+"element-only, 15 elements (2% rule)",ch19,True,0.6425,40,40
+"element-only, 15 elements (2% rule)",ch09,False,0.5489,30,30
+"element-only, 15 elements (2% rule)",ch28,True,0.57,39,39
+"element-only, 15 elements (2% rule)",ch03,False,0.6488,40,40
+"element-only, 15 elements (2% rule)",ch25,True,0.6519,40,40
+"element-only, 15 elements (2% rule)",ch13,False,0.7168,25,25
+"element-only, 15 elements (2% rule)",ch10,False,0.7392,33,33
+"element-only, 15 elements (2% rule)",ch08,False,0.5506,40,40
+"element-only, 15 elements (2% rule)",ch12,False,0.5888,26,26
+"element-only, 15 elements (2% rule)",ch06,False,0.5011,30,30
+"element-only, 15 elements (2% rule)",ch07,False,0.6294,40,40
+"element-only, 15 elements (2% rule)",ch26,True,0.5594,40,40
+"element-only, 15 elements (2% rule)",ch22,True,0.5119,40,40
+"element-only, 15 elements (2% rule)",ch31,True,0.4885,33,33
+"element-only, 15 elements (2% rule)",ch05,False,0.5106,40,40
+"element-only, 15 elements (2% rule)",ch04,False,0.5856,40,40
+"element-only, 15 elements (2% rule)",ch11,False,0.5431,40,40

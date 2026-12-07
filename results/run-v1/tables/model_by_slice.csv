@@ -1,0 +1,50 @@
+kind,name,slice,key,n,channels_auc,auc,auc_low,auc_high,channels_p,mean_p_top,p_low,p_high,confident_error_share,confirmed
+element,face,yes,face,776,27,0.5503,0.501,0.5996,31,0.47,0.4348,0.5052,0.1611,False
+element,face,no,face,1902,37,0.6097,0.5756,0.6437,37,0.4979,0.4839,0.512,0.1509,False
+element,big_text,yes,big_text,1882,36,0.5797,0.5418,0.6176,36,0.5022,0.4855,0.5188,0.1589,False
+element,big_text,no,big_text,796,28,0.6505,0.5801,0.7209,36,0.4762,0.446,0.5064,0.142,False
+element,product_in_hand,yes,product_in_hand,1048,34,0.59,0.5477,0.6322,37,0.5081,0.4811,0.5351,0.124,False
+element,product_in_hand,no,product_in_hand,1630,37,0.5719,0.5425,0.6014,37,0.4863,0.46,0.5126,0.173,False
+element,smiling,yes,smiling,920,27,0.628,0.5873,0.6687,34,0.4834,0.4521,0.5146,0.137,False
+element,smiling,no,smiling,1758,37,0.572,0.5302,0.6139,37,0.5106,0.4922,0.5289,0.1627,False
+element,several_products,yes,several_products,591,31,0.5588,0.4978,0.6197,36,0.5178,0.4829,0.5528,0.1844,False
+element,several_products,no,several_products,2087,37,0.6002,0.5651,0.6353,37,0.4872,0.4708,0.5036,0.1452,False
+element,question_text,yes,question_text,194,8,0.6359,0.4389,0.833,21,0.4346,0.3971,0.4721,0.1804,False
+element,question_text,no,question_text,2484,37,0.6008,0.5695,0.6321,37,0.5003,0.487,0.5137,0.1518,False
+element,screenshot,yes,screenshot,58,2,0.622,-1.4579,2.7019,4,0.5081,0.3541,0.6622,0.0862,False
+element,screenshot,no,screenshot,2620,37,0.5954,0.5658,0.625,37,0.4963,0.4838,0.5088,0.1553,False
+element,outdoor,yes,outdoor,189,9,0.6546,0.5392,0.77,16,0.4255,0.3581,0.4929,0.1376,False
+element,outdoor,no,outdoor,2489,37,0.5903,0.5603,0.6202,37,0.5031,0.4892,0.5169,0.1551,False
+element,comparison,yes,comparison,586,30,0.5518,0.4966,0.607,35,0.5684,0.5315,0.6054,0.1468,True
+element,comparison,no,comparison,2092,37,0.5938,0.5624,0.6253,37,0.4733,0.4534,0.4932,0.1558,True
+element,plain_background,yes,plain_background,133,6,0.5162,0.3501,0.6824,9,0.4683,0.3515,0.5851,0.1353,False
+element,plain_background,no,plain_background,2545,36,0.5973,0.5673,0.6273,37,0.4953,0.4825,0.5081,0.1548,False
+element,thinking,yes,thinking,55,3,0.5019,-0.1142,1.1179,7,0.4637,0.3668,0.5607,0.1636,False
+element,thinking,no,thinking,2623,37,0.5981,0.5686,0.6276,37,0.4977,0.4856,0.5098,0.1536,False
+element,colourfulness,yes,colourfulness,1328,37,0.572,0.5336,0.6105,37,0.5252,0.5066,0.5439,0.1664,True
+element,colourfulness,no,colourfulness,1350,37,0.6153,0.5842,0.6464,37,0.4714,0.4491,0.4937,0.1415,True
+element,brightness,yes,brightness,1380,37,0.5898,0.5572,0.6225,37,0.52,0.5018,0.5382,0.1514,False
+element,brightness,no,brightness,1298,37,0.5965,0.5611,0.6319,37,0.4747,0.4552,0.4942,0.1564,False
+element,contrast,yes,contrast,1320,37,0.6139,0.5731,0.6547,37,0.4889,0.4667,0.5111,0.1485,False
+element,contrast,no,contrast,1358,37,0.5763,0.537,0.6156,37,0.5043,0.4878,0.5208,0.1591,False
+element,clutter,yes,clutter,1385,37,0.6099,0.5678,0.652,37,0.4995,0.4809,0.518,0.1625,False
+element,clutter,no,clutter,1293,37,0.577,0.544,0.61,37,0.493,0.474,0.5121,0.1446,False
+group,g0: PC parts held by presenter,in group,g0,127,4,0.4583,0.3695,0.547,8,0.4987,0.3334,0.664,0.2047,False
+group,g1: PC case / device studio shot,in group,g1,158,7,0.4962,0.3302,0.6621,13,0.4064,0.3281,0.4848,0.1582,True
+group,"g2: one creator, phone, plain grey background",in group,g2,61,1,0.6847,,,2,0.4375,-0.0031,0.8781,0.0984,False
+group,g3: handheld game consoles,in group,g3,108,2,0.6136,-0.8303,2.0575,10,0.4187,0.3067,0.5306,0.1759,False
+group,g4: phone + big model name,in group,g4,114,3,0.4665,-0.1088,1.0417,14,0.5819,0.5103,0.6534,0.0877,False
+group,g5: presenter + bold text (mixed topics),in group,g5,149,6,0.6081,0.369,0.8472,18,0.4206,0.356,0.4852,0.1477,False
+group,g6: phones + presenter reacting,in group,g6,153,7,0.6862,0.5137,0.8587,18,0.4631,0.3844,0.5417,0.1373,False
+group,"g7: phone on desk / in hands, no face",in group,g7,148,8,0.4795,0.3176,0.6413,19,0.6236,0.5651,0.682,0.2162,False
+group,g8: presenter + price / budget text,in group,g8,81,4,0.5455,0.2934,0.7975,12,0.4884,0.3903,0.5865,0.1481,False
+group,g9: Apple products,in group,g9,116,4,0.3769,0.0416,0.7122,10,0.6181,0.4897,0.7465,0.1638,False
+group,g11: headphones and earbuds,in group,g11,125,5,0.486,0.3345,0.6375,16,0.4055,0.319,0.4921,0.16,False
+group,g12: laptop held by presenter,in group,g12,132,6,0.659,0.3964,0.9216,14,0.5721,0.4972,0.6469,0.1212,False
+group,g13: lifestyle and event scenes (mixed),in group,g13,158,5,0.6124,0.4047,0.82,19,0.2898,0.2333,0.3464,0.1392,True
+group,g15: home gadgets (robot vacuums etc.),in group,g15,130,4,0.5575,0.3516,0.7633,13,0.3363,0.2544,0.4182,0.1769,True
+group,"g16: phone in hands, colourful background, no face",in group,g16,150,3,0.6198,-0.1002,1.3399,19,0.5764,0.5072,0.6455,0.1467,False
+group,"g17: laptop product shot, colourful screen",in group,g17,220,7,0.5728,0.4145,0.7312,15,0.6925,0.6112,0.7738,0.1318,True
+group,g20: presenter reacting + question text,in group,g20,195,10,0.5311,0.3913,0.6708,14,0.3866,0.2919,0.4812,0.1949,False
+group,g21: excited presenter + phone screens,in group,g21,131,5,0.6183,0.3415,0.8952,10,0.5618,0.4705,0.653,0.1145,True
+group,g22: one creator's laptop guides,in group,g22,57,2,0.5949,-0.0816,1.2714,5,0.4748,0.2849,0.6647,0.1579,False

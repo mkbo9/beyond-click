@@ -1,0 +1,5 @@
+model,rule,auc,shuffled_mean,shuffled_low,shuffled_high,p,n_shuffles,auc_new_channels,new_ci_low,new_ci_high,new_channels_above_half,new_channels,channels_above_half,channels
+fingerprint model (channel-centred),independent of the rule,0.5959,0.5003,0.4697,0.5294,0.001,1000,0.5931,0.5494,0.6368,20,24,32,37
+"element-only, 12 elements (published 5% rule)",published 5%,0.5757,0.4992,0.4681,0.5272,0.001,1000,0.5669,0.5279,0.606,18,24,31,37
+"element-only, 15 elements (2% rule)",2%,0.5715,0.5005,0.4703,0.5298,0.001,1000,0.5622,0.5224,0.6019,17,24,29,37
+"fingerprint model, raw (not centred)",independent of the rule,0.5765,0.4997,0.4697,0.53,0.001,1000,0.5759,0.5351,0.6167,18,24,30,37

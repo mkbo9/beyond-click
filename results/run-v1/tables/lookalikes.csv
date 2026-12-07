@@ -1,0 +1,2 @@
+k,auc,shuffled_mean,shuffled_low,shuffled_high,p,n_shuffles,auc_new_channels,new_channels_above_half,spearman_with_p_top,spearman_within_channel,same_side_of_channel_median,knn_confident_error_share,model_confident_errors_knn_also_wrong_side
+10,0.6372,0.5014,0.4766,0.5271,0.005,200,0.6402,22,0.3664,0.3692,0.6247,0.1161,0.6286

@@ -1,0 +1,149 @@
+name,alias,channels_from,effect,n_top,n_bottom
+comparison,ch17,new,-0.05,40,40
+comparison,ch32,new,0.0,31,31
+comparison,ch34,new,0.0333,30,30
+comparison,ch24,new,0.0,40,40
+comparison,ch29,new,0.0833,36,36
+comparison,ch36,new,0.5,26,26
+comparison,ch33,new,-0.0667,30,30
+comparison,ch30,new,-0.0286,35,35
+comparison,ch16,new,0.15,40,40
+comparison,ch15,new,0.275,40,40
+comparison,ch21,new,0.275,40,40
+comparison,ch37,new,-0.1538,26,26
+comparison,ch23,new,0.075,40,40
+comparison,ch01,old,0.175,40,40
+comparison,ch27,new,0.075,40,40
+comparison,ch35,new,0.0,29,29
+comparison,ch02,old,0.1,40,40
+comparison,ch20,new,0.175,40,40
+comparison,ch14,new,0.275,40,40
+comparison,ch18,new,0.225,40,40
+comparison,ch19,new,0.05,40,40
+comparison,ch09,old,0.0,30,30
+comparison,ch28,new,0.0256,39,39
+comparison,ch03,old,0.15,40,40
+comparison,ch25,new,0.2,40,40
+comparison,ch13,old,0.08,25,25
+comparison,ch10,old,0.3939,33,33
+comparison,ch08,old,-0.05,40,40
+comparison,ch12,old,-0.0769,26,26
+comparison,ch06,old,-0.0333,30,30
+comparison,ch07,old,0.2,40,40
+comparison,ch26,new,-0.05,40,40
+comparison,ch22,new,-0.075,40,40
+comparison,ch31,new,0.0303,33,33
+comparison,ch05,old,0.2,40,40
+comparison,ch04,old,0.1,40,40
+comparison,ch11,old,-0.025,40,40
+colourfulness,ch17,new,0.175,40,40
+colourfulness,ch32,new,0.0323,31,31
+colourfulness,ch34,new,0.1,30,30
+colourfulness,ch24,new,-0.25,40,40
+colourfulness,ch29,new,0.0278,36,36
+colourfulness,ch36,new,0.5,26,26
+colourfulness,ch33,new,-0.0667,30,30
+colourfulness,ch30,new,0.2571,35,35
+colourfulness,ch16,new,0.05,40,40
+colourfulness,ch15,new,-0.075,40,40
+colourfulness,ch21,new,0.3,40,40
+colourfulness,ch37,new,0.2692,26,26
+colourfulness,ch23,new,-0.125,40,40
+colourfulness,ch01,old,0.15,40,40
+colourfulness,ch27,new,-0.025,40,40
+colourfulness,ch35,new,0.0,29,29
+colourfulness,ch02,old,-0.175,40,40
+colourfulness,ch20,new,-0.05,40,40
+colourfulness,ch14,new,0.05,40,40
+colourfulness,ch18,new,-0.125,40,40
+colourfulness,ch19,new,0.175,40,40
+colourfulness,ch09,old,0.1,30,30
+colourfulness,ch28,new,0.1026,39,39
+colourfulness,ch03,old,-0.025,40,40
+colourfulness,ch25,new,0.15,40,40
+colourfulness,ch13,old,-0.08,25,25
+colourfulness,ch10,old,0.2727,33,33
+colourfulness,ch08,old,-0.05,40,40
+colourfulness,ch12,old,-0.0385,26,26
+colourfulness,ch06,old,0.0667,30,30
+colourfulness,ch07,old,0.05,40,40
+colourfulness,ch26,new,0.025,40,40
+colourfulness,ch22,new,0.275,40,40
+colourfulness,ch31,new,0.2424,33,33
+colourfulness,ch05,old,0.1,40,40
+colourfulness,ch04,old,0.125,40,40
+colourfulness,ch11,old,0.0,40,40
+face,ch17,new,0.025,40,40
+face,ch32,new,0.0,31,31
+face,ch34,new,-0.0667,30,30
+face,ch24,new,0.025,40,40
+face,ch29,new,-0.0278,36,36
+face,ch36,new,-0.1154,26,26
+face,ch33,new,-0.1,30,30
+face,ch30,new,-0.0857,35,35
+face,ch16,new,-0.125,40,40
+face,ch15,new,-0.15,40,40
+face,ch21,new,0.05,40,40
+face,ch37,new,0.1154,26,26
+face,ch23,new,0.0,40,40
+face,ch01,old,0.0,40,40
+face,ch27,new,0.05,40,40
+face,ch35,new,-0.0345,29,29
+face,ch02,old,0.525,40,40
+face,ch20,new,-0.05,40,40
+face,ch14,new,0.025,40,40
+face,ch18,new,0.15,40,40
+face,ch19,new,-0.025,40,40
+face,ch09,old,0.0,30,30
+face,ch28,new,0.1795,39,39
+face,ch03,old,-0.025,40,40
+face,ch25,new,0.275,40,40
+face,ch13,old,-0.08,25,25
+face,ch10,old,0.1212,33,33
+face,ch08,old,0.0,40,40
+face,ch12,old,0.1154,26,26
+face,ch06,old,0.0,30,30
+face,ch07,old,0.225,40,40
+face,ch26,new,0.15,40,40
+face,ch22,new,-0.125,40,40
+face,ch31,new,0.0,33,33
+face,ch05,old,0.175,40,40
+face,ch04,old,0.025,40,40
+face,ch11,old,-0.1,40,40
+g13: lifestyle and event scenes (mixed),ch17,new,0.025,40,40
+g13: lifestyle and event scenes (mixed),ch32,new,-0.0323,31,31
+g13: lifestyle and event scenes (mixed),ch34,new,-0.1,30,30
+g13: lifestyle and event scenes (mixed),ch24,new,0.0,40,40
+g13: lifestyle and event scenes (mixed),ch29,new,0.0,36,36
+g13: lifestyle and event scenes (mixed),ch36,new,-0.2692,26,26
+g13: lifestyle and event scenes (mixed),ch33,new,0.0,30,30
+g13: lifestyle and event scenes (mixed),ch30,new,-0.1143,35,35
+g13: lifestyle and event scenes (mixed),ch16,new,-0.025,40,40
+g13: lifestyle and event scenes (mixed),ch15,new,-0.025,40,40
+g13: lifestyle and event scenes (mixed),ch21,new,-0.05,40,40
+g13: lifestyle and event scenes (mixed),ch37,new,0.0,26,26
+g13: lifestyle and event scenes (mixed),ch23,new,0.0,40,40
+g13: lifestyle and event scenes (mixed),ch01,old,-0.025,40,40
+g13: lifestyle and event scenes (mixed),ch27,new,0.0,40,40
+g13: lifestyle and event scenes (mixed),ch35,new,-0.0345,29,29
+g13: lifestyle and event scenes (mixed),ch02,old,-0.075,40,40
+g13: lifestyle and event scenes (mixed),ch20,new,-0.025,40,40
+g13: lifestyle and event scenes (mixed),ch14,new,0.0,40,40
+g13: lifestyle and event scenes (mixed),ch18,new,0.0,40,40
+g13: lifestyle and event scenes (mixed),ch19,new,-0.125,40,40
+g13: lifestyle and event scenes (mixed),ch09,old,0.0333,30,30
+g13: lifestyle and event scenes (mixed),ch28,new,-0.0256,39,39
+g13: lifestyle and event scenes (mixed),ch03,old,-0.175,40,40
+g13: lifestyle and event scenes (mixed),ch25,new,-0.275,40,40
+g13: lifestyle and event scenes (mixed),ch13,old,-0.12,25,25
+g13: lifestyle and event scenes (mixed),ch10,old,-0.1212,33,33
+g13: lifestyle and event scenes (mixed),ch08,old,-0.075,40,40
+g13: lifestyle and event scenes (mixed),ch12,old,0.0,26,26
+g13: lifestyle and event scenes (mixed),ch06,old,0.0,30,30
+g13: lifestyle and event scenes (mixed),ch07,old,0.0,40,40
+g13: lifestyle and event scenes (mixed),ch26,new,-0.125,40,40
+g13: lifestyle and event scenes (mixed),ch22,new,-0.1,40,40
+g13: lifestyle and event scenes (mixed),ch31,new,0.0,33,33
+g13: lifestyle and event scenes (mixed),ch05,old,0.025,40,40
+g13: lifestyle and event scenes (mixed),ch04,old,-0.225,40,40
+g13: lifestyle and event scenes (mixed),ch11,old,-0.05,40,40

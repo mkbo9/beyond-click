@@ -1,0 +1,7 @@
+target,n,model_auc,model_channels,knn_auc,mean_p_top,mean_knn,model_confident_errors,knn_confident_errors,both_confident_errors
+all thumbnails,2678,0.5959,37,0.6372,0.4962,0.5074,0.1538,0.1161,0.0381
+comparison = yes,586,0.5518,30,0.6186,0.5703,0.5672,0.1468,0.1092,0.0273
+g9: Apple products,116,0.3769,4,0.4892,0.571,0.6017,0.1638,0.1379,0.069
+"g7: phone on desk / in hands, no face",148,0.4795,8,0.5269,0.6254,0.6041,0.2162,0.1351,0.0676
+g0: PC parts held by presenter,127,0.4583,4,0.5953,0.5739,0.4984,0.2047,0.0945,0.0394
+g20: presenter reacting + question text,195,0.5311,10,0.6036,0.4335,0.4113,0.1949,0.0769,0.0359

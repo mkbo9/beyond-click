@@ -1,0 +1,70 @@
+area,kind,name,share_in_area,share_all,lift
+top-leaning,element,screenshot,0.029,0.0217,1.3383
+top-leaning,element,plain_background,0.0624,0.0497,1.2571
+top-leaning,element,thinking,0.0256,0.0205,1.2485
+top-leaning,element,comparison,0.2642,0.2188,1.2074
+top-leaning,element,face,0.3188,0.2898,1.1003
+top-leaning,element,smiling,0.3757,0.3435,1.0936
+top-leaning,element,colourfulness,0.5307,0.4959,1.0701
+top-leaning,element,brightness,0.5407,0.5153,1.0493
+top-leaning,element,product_in_hand,0.4091,0.3913,1.0455
+top-leaning,element,contrast,0.5061,0.4929,1.0268
+top-leaning,element,several_products,0.2174,0.2207,0.9851
+top-leaning,element,clutter,0.4894,0.5172,0.9463
+top-leaning,element,big_text,0.6522,0.7028,0.928
+top-leaning,element,outdoor,0.0569,0.0706,0.8056
+top-leaning,element,question_text,0.058,0.0724,0.8002
+top-leaning,group,g10: one channel's news-show template,0.0223,0.0075,2.9855
+top-leaning,group,g18: smartwatches,0.0479,0.0176,2.7314
+top-leaning,group,g21: excited presenter + phone screens,0.107,0.0489,2.1879
+top-leaning,group,"g17: laptop product shot, colourful screen",0.1371,0.0822,1.6692
+top-leaning,group,g22: one creator's laptop guides,0.0323,0.0213,1.5189
+top-leaning,group,g9: Apple products,0.0635,0.0433,1.467
+top-leaning,group,"g2: one creator, phone, plain grey background",0.0323,0.0228,1.4193
+top-leaning,group,"g16: phone in hands, colourful background, no face",0.0758,0.056,1.3534
+top-leaning,group,g12: laptop held by presenter,0.058,0.0493,1.1761
+top-leaning,group,"g7: phone on desk / in hands, no face",0.0647,0.0553,1.17
+top-leaning,group,g0: PC parts held by presenter,0.0502,0.0474,1.0579
+top-leaning,group,g4: phone + big model name,0.0435,0.0426,1.0214
+top-leaning,group,g8: presenter + price / budget text,0.0256,0.0302,0.8477
+top-leaning,group,g6: phones + presenter reacting,0.0468,0.0571,0.8196
+top-leaning,group,g5: presenter + bold text (mixed topics),0.0368,0.0556,0.6612
+top-leaning,group,g20: presenter reacting + question text,0.0468,0.0728,0.643
+top-leaning,group,g11: headphones and earbuds,0.0234,0.0467,0.5016
+top-leaning,group,g13: lifestyle and event scenes (mixed),0.0268,0.059,0.4535
+top-leaning,group,g3: handheld game consoles,0.0156,0.0403,0.387
+top-leaning,group,g1: PC case / device studio shot,0.0201,0.059,0.3401
+top-leaning,size,thumbnails,897.0,2678.0,
+bottom-leaning,element,outdoor,0.0998,0.0706,1.4134
+bottom-leaning,element,clutter,0.5511,0.5172,1.0656
+bottom-leaning,element,question_text,0.0736,0.0724,1.0155
+bottom-leaning,element,contrast,0.4875,0.4929,0.9891
+bottom-leaning,element,big_text,0.6933,0.7028,0.9865
+bottom-leaning,element,several_products,0.2157,0.2207,0.9775
+bottom-leaning,element,brightness,0.4988,0.5153,0.9679
+bottom-leaning,element,smiling,0.3242,0.3435,0.9437
+bottom-leaning,element,plain_background,0.0461,0.0497,0.9289
+bottom-leaning,element,face,0.2481,0.2898,0.8563
+bottom-leaning,element,colourfulness,0.4127,0.4959,0.8323
+bottom-leaning,element,product_in_hand,0.3217,0.3913,0.822
+bottom-leaning,element,screenshot,0.015,0.0217,0.6909
+bottom-leaning,element,comparison,0.1409,0.2188,0.6439
+bottom-leaning,element,thinking,0.0125,0.0205,0.6071
+bottom-leaning,group,g15: home gadgets (robot vacuums etc.),0.1359,0.0485,2.7998
+bottom-leaning,group,g13: lifestyle and event scenes (mixed),0.1297,0.059,2.1979
+bottom-leaning,group,g3: handheld game consoles,0.0835,0.0403,2.0715
+bottom-leaning,group,g1: PC case / device studio shot,0.1097,0.059,1.8598
+bottom-leaning,group,g11: headphones and earbuds,0.086,0.0467,1.8432
+bottom-leaning,group,g20: presenter reacting + question text,0.1197,0.0728,1.6439
+bottom-leaning,group,g5: presenter + bold text (mixed topics),0.0673,0.0556,1.2102
+bottom-leaning,group,g0: PC parts held by presenter,0.0461,0.0474,0.9728
+bottom-leaning,group,g4: phone + big model name,0.0399,0.0426,0.9373
+bottom-leaning,group,"g2: one creator, phone, plain grey background",0.02,0.0228,0.8758
+bottom-leaning,group,g8: presenter + price / budget text,0.0187,0.0302,0.6184
+bottom-leaning,group,g12: laptop held by presenter,0.0249,0.0493,0.5059
+bottom-leaning,group,"g7: phone on desk / in hands, no face",0.0212,0.0553,0.3836
+bottom-leaning,group,"g16: phone in hands, colourful background, no face",0.0212,0.056,0.3784
+bottom-leaning,group,g6: phones + presenter reacting,0.02,0.0571,0.3492
+bottom-leaning,group,g21: excited presenter + phone screens,0.0162,0.0489,0.3314
+bottom-leaning,group,"g17: laptop product shot, colourful screen",0.0162,0.0822,0.1973
+bottom-leaning,size,thumbnails,802.0,2678.0,
