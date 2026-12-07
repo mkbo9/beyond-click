@@ -76,7 +76,7 @@ clip_elements:
 # CLIP element cut: calibrated on hand labels (label_elements.html → element_labels.csv). Labeller clip only.
 label_sample_n: 40          # thumbnails to mark by hand (random, fixed seed)
 element_min_agreement: 0.75 # below this agreement with the hand labels → element "unreliable", not compared (clip only)
-element_min_share: 0.05     # elements present in fewer / more thumbnails than this are "uninformative"
+element_min_share: 0.02     # elements present in fewer / more thumbnails than this are "uninformative"
 element_max_share: 0.95
 
 # --- M5 Compare ---------------------------------------------------------------
