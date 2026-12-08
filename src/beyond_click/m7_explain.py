@@ -956,13 +956,13 @@ PUBLISH = {  # file written in viz/a<N>/public/ → path in results/run-<id>/
 }
 
 
-def publish(cfg, sources: list) -> Path:
+def publish(cfg, sources: list, mapping: dict | None = None) -> Path:
     """Copy the chosen public files of viz/<source>/public/ (first source that has the file wins) into
     results/run-<id>/figures/ and tables/. Stops before copying anything if a target file exists."""
     import shutil
     dest = cfg["base"] / "results" / f"run-{cfg['run_id']}"
     plan, missing = [], []
-    for src, rel in PUBLISH.items():
+    for src, rel in (mapping or PUBLISH).items():
         hit = next((cfg["out"] / "viz" / s / "public" / src for s in sources
                     if (cfg["out"] / "viz" / s / "public" / src).exists()), None)
         (plan.append((hit, dest / rel)) if hit else missing.append(src))
@@ -981,11 +981,15 @@ def publish(cfg, sources: list) -> Path:
 
 # ---------- entry points --------------------------------------------------------------------------------
 def run(cfg, part="all", first_new=14, frozen=None, archive=None, phrases=None, into=None, k=10,
-        knn_shuffles=200, concept_shuffles=200, sources=None) -> Path:
+        knn_shuffles=200, concept_shuffles=200, sources=None, occ_group=9, occ_n=150, occ_grid=None) -> Path:
     if part == "publish":
         return publish(cfg, sources or [])
+    if part == "publish-tests":                     # new public files of the tests on real thumbnails
+        return publish(cfg, sources or [], PUBLISH_TESTS)
     w = Writer(cfg, into)
     print(f"writing to {w.dir}", flush=True)
+    if part in TEST_PARTS:                          # tests on real thumbnails (own entry point)
+        return run_tests(cfg, w, part, first_new, occ_group, occ_n, occ_grid, sources)
     df = load_labeled(cfg)
     al = alias_info(cfg, df.channel_handle, first_new)
     notes = []
@@ -1016,6 +1020,953 @@ def run(cfg, part="all", first_new=14, frozen=None, archive=None, phrases=None, 
         notes += targets(cfg, w, d, masks, df2, Xc, v)
     notes += privacy_check(w, df)
     w.text("\n".join(notes) + "\n", f"notes_{part}.txt", public=False)   # one per part: --into never collides
+    print("\n".join(notes))
+    print(f"\nnew files ({len(w.written)}):")
+    for p in w.written:
+        print(f"  {p.relative_to(cfg['base'])}")
+    return w.dir
+
+
+# ========== tests on real thumbnails: facts, middle-thumbnail test, occlusion, explanation cards ==========
+# Every score below comes from the M6 fold model that never saw the thumbnail's channel (same folds, same
+# settings; the refit is checked against predictions.csv). Channel centring uses the channel average of the
+# stored fingerprints (all thumbnails of the channel, no labels), exactly as in M6.
+GRID = 7                     # CLIP ViT-B/32 sees the 224 x 224 input as 7 x 7 patches of 32 px
+CELL = 224 // GRID
+
+
+def fold_models(X, y, ch):
+    """The M6 fold models (GroupKFold by channel, same settings) → ({channel: model}, p for the rows)."""
+    by_channel, p = {}, np.zeros(len(y))
+    for train, test in GroupKFold(n_splits=min(5, len(np.unique(ch)))).split(X, y, ch):
+        m = make_pipeline(StandardScaler(), LogisticRegression(C=0.1, max_iter=2000)).fit(X[train], y[train])
+        p[test] = m.predict_proba(X[test])[:, 1]
+        by_channel.update({c: m for c in np.unique(ch[test])})
+    return by_channel, p
+
+
+class Scorer:
+    """Fingerprint → p_top with the fold model that never saw the channel (the path of M6)."""
+
+    def __init__(self, cfg, shuffled_seed: int | None = None):
+        self.df = load_labeled(cfg)
+        self.X = load_fingerprints(cfg, self.df.video_id).astype("float64")
+        chans = self.df.channel_handle.to_numpy()
+        self.mean = {c: self.X[chans == c].mean(0) for c in np.unique(chans)}   # channel average (all labels)
+        self.Xc = self.X - np.stack([self.mean[c] for c in chans])               # = centre_by_channel
+        keep = self.df.label.isin(["top", "bottom"]).to_numpy()
+        y = (self.df.label[keep] == "top").astype(int).to_numpy()
+        ch = chans[keep]
+        if shuffled_seed is not None:                                            # noise reference model
+            y = shuffle_within(y, ch, np.random.default_rng(shuffled_seed))
+        self.train = (self.Xc[keep], y, ch)
+        self.models, p = fold_models(self.Xc[keep], y, ch)
+        self.refit_diff = np.nan
+        if shuffled_seed is None and (cfg["processed"] / "predictions.csv").exists():
+            pred = pd.read_csv(cfg["processed"] / "predictions.csv").set_index("video_id").p_top
+            self.refit_diff = float(np.abs(p - pred.loc[self.df.video_id[keep]].to_numpy()).max())
+        self.row = pd.Series(np.arange(len(self.df)), index=self.df.video_id)
+
+    def shuffled_models(self, seed: int) -> dict:
+        """Fold models fit on top/bottom labels shuffled inside each channel (noise reference)."""
+        X, y, ch = self.train
+        return fold_models(X, shuffle_within(y, ch, np.random.default_rng(seed)), ch)[0]
+
+    def p_top(self, F, channel, models: dict | None = None) -> np.ndarray:
+        """Raw fingerprints F (rows) of thumbnails from `channel` → p_top (fold model that never saw the channel)."""
+        m = (models or self.models)[channel]
+        return m.predict_proba(np.asarray(F, "float64") - self.mean[channel])[:, 1]
+
+    def stored_p(self, video_ids) -> np.ndarray:
+        r = self.row.loc[list(video_ids)].to_numpy()
+        ch = self.df.channel_handle.to_numpy()[r]
+        out = np.empty(len(r))
+        for c in np.unique(ch):
+            m = ch == c
+            out[m] = self.models[c].predict_proba(self.Xc[r[m]])[:, 1]
+        return out
+
+
+class Encoder:
+    """Thumbnail → the 224 x 224 CLIP input (as in M3: black bars to square, CLIP's resize + normalisation)
+    → fingerprint. Occlusion sets a cell to 0 in the normalised input = CLIP's mean colour.
+    Fake mode: no torch; the input is a numpy copy and the 'fingerprint' is the fake pixel stand-in."""
+
+    MEAN = np.array([0.48145466, 0.4578275, 0.40821073])      # CLIP's normalisation (OpenAI mean / std)
+    STD = np.array([0.26862954, 0.26130258, 0.27577711])
+
+    def __init__(self, cfg):
+        from .m3_group import pad_square
+        self.cfg, self.pad, self.fake = cfg, pad_square, cfg["mode"] == "fake"
+        if not self.fake:
+            import torch
+            from .m3_group import load_clip
+            self.torch = torch
+            self.model, self.preprocess, self.device = load_clip(cfg)
+
+    def load(self, paths):
+        from PIL import Image
+        imgs = [self.pad(Image.open(p).convert("RGB")) for p in paths]
+        if not self.fake:
+            return self.torch.stack([self.preprocess(i) for i in imgs])
+        a = np.stack([np.asarray(i.resize((224, 224), Image.BICUBIC), "float64") / 255 for i in imgs])
+        return ((a - self.MEAN) / self.STD).transpose(0, 3, 1, 2)
+
+    def encode(self, x, batch: int = 64) -> np.ndarray:
+        if self.fake:
+            from PIL import Image
+            out = []
+            for a in x:                              # undo the normalisation, cut the bars, 16 x 9 pixels
+                img = np.clip((a.transpose(1, 2, 0) * self.STD + self.MEAN) * 255, 0, 255).astype("uint8")
+                band = img[49:175]
+                f = np.asarray(Image.fromarray(band).resize((16, 9)), "float32").ravel() / 255
+                out.append(f / max(np.linalg.norm(f), 1e-12))
+            return np.stack(out).astype("float64")
+        feats = []
+        with self.torch.no_grad():
+            for i in range(0, len(x), batch):
+                f = self.model.encode_image(x[i:i + batch].to(self.device))
+                f = f / f.norm(dim=-1, keepdim=True)
+                feats.append(f.float().cpu().numpy())
+        return np.vstack(feats).astype("float64")
+
+    def copy(self, x, n: int):
+        return x.repeat(n, 1, 1, 1) if not self.fake else np.repeat(x, n, axis=0)
+
+    @staticmethod
+    def grey(x, i: int, cells) -> None:
+        for c in cells:
+            r, k = divmod(int(c), GRID)
+            x[i, :, r * CELL:(r + 1) * CELL, k * CELL:(k + 1) * CELL] = 0
+
+
+def visible_rows(w: int, h: int) -> tuple:
+    """Rows of the 224 input that hold the picture (the rest are the black bars added by M3)."""
+    band = 224 * min(w, h) / max(w, h)
+    return (224 - band) / 2, (224 + band) / 2
+
+
+def facts(cfg, w: Writer, n: int = 5) -> list:
+    """Before occlusion: thumbnail sizes and what CLIP sees, round trip of n fingerprints, refit check, timing."""
+    from PIL import Image
+    from .config import abs_path
+    t0 = time.time()
+    sc = Scorer(cfg)
+    df = sc.df
+    lines = [f"refit of the M6 folds: largest difference to predictions.csv = {sc.refit_diff:.4f} "
+             f"(rounding only if <= 0.0005) · {time.time() - t0:.0f} s"]
+    sizes = pd.Series([Image.open(abs_path(cfg, p)).size for p in df.thumb_path]).value_counts()
+    lines.append("thumbnail sizes: " + ", ".join(f"{a}x{b}: {c}" for (a, b), c in sizes.items()))
+    (tw, th) = sizes.index[0]
+    lo, hi = visible_rows(tw, th)
+    bars = [r for r in range(GRID) if (r + 1) * CELL <= lo or r * CELL >= hi]
+    part = [r for r in range(GRID) if r not in bars and (r * CELL < lo or (r + 1) * CELL > hi)]
+    lines.append(f"{tw}x{th} → black bars to {max(tw, th)}x{max(tw, th)} (no crop) → 224x224: picture in rows "
+                 f"{lo:.0f}–{hi:.0f}; grid rows only bars: {bars}; partly bars: {part}")
+    enc = Encoder(cfg)
+    if not enc.fake:
+        lines.append(f"CLIP preprocess: {enc.preprocess}".replace("\n", " "))
+    rng = np.random.default_rng(cfg["seed"])
+    pick = df.iloc[rng.choice(len(df), size=min(n, len(df)), replace=False)]
+    paths = [abs_path(cfg, p) for p in pick.thumb_path]
+    F_new = enc.encode(enc.load(paths))                                   # the path occlusion will use
+    if enc.fake:
+        from .m3_group import fake_fingerprints
+        F_m3 = fake_fingerprints(paths).astype("float64")                  # what M3 did in fake mode
+    else:
+        from .m3_group import clip_fingerprints
+        F_m3 = clip_fingerprints(paths, cfg, (enc.model, enc.preprocess, enc.device)).astype("float64")
+    F_old = sc.X[sc.row.loc[pick.video_id].to_numpy()]
+    rows = []
+    for i, (vid, c) in enumerate(zip(pick.video_id, pick.channel_handle)):
+        p_old = sc.p_top(F_old[i:i + 1], c)[0]
+        rows.append(dict(thumbnail=i + 1, m3_code_max_abs=np.abs(F_m3[i] - F_old[i]).max(),
+                         occlusion_path_max_abs=np.abs(F_new[i] - F_old[i]).max(),
+                         occlusion_path_cosine=float(F_new[i] @ F_old[i]),
+                         p_top_stored=p_old, p_top_recomputed=sc.p_top(F_new[i:i + 1], c)[0]))
+    rt = pd.DataFrame(rows)
+    rt["p_top_diff"] = (rt.p_top_recomputed - rt.p_top_stored).abs()
+    w.csv(rt.round(6), "facts_round_trip.csv", public=False)
+    lines.append("round trip (5 thumbnails, seed 42):\n" + rt.round(6).to_string(index=False))
+    if enc.fake:                                 # the fake stand-in encoder is only approximate: check M3's path
+        ok = rt.m3_code_max_abs.max() < 1e-6
+        lines.append(f"round trip (fake mode, M3 code path) {'PASSES' if ok else 'FAILS'}: largest difference "
+                     f"{rt.m3_code_max_abs.max():.2e}; the occlusion path uses a stand-in encoder in fake mode")
+    else:
+        ok = rt.p_top_diff.max() < 0.005 and rt.occlusion_path_cosine.min() > 0.999
+        lines.append(f"round trip {'PASSES' if ok else 'FAILS'}: largest p_top difference {rt.p_top_diff.max():.5f} "
+                     f"(limit 0.005), lowest cosine {rt.occlusion_path_cosine.min():.6f} (limit 0.999)")
+    if not enc.fake:                                                    # seconds per CLIP forward pass
+        x = enc.load(paths[:1])
+        enc.encode(x)                                                    # warm-up
+        t = time.time()
+        for _ in range(10):
+            enc.encode(x)
+        one = (time.time() - t) / 10
+        xb = enc.copy(x, 1 + GRID * GRID)
+        t = time.time()
+        for _ in range(3):
+            enc.encode(xb)
+        fifty = (time.time() - t) / 3
+        n_pass = 6 * 150 * (1 + GRID * GRID + 2)
+        lines.append(f"timing on {enc.device}: 1 image {one:.4f} s · batch of 50 {fifty:.3f} s "
+                     f"({fifty / 50:.4f} s per image) → occlusion (≤ 6 sets x 150, 52 inputs each = {n_pass:,} "
+                     f"inputs) ≈ {n_pass / 50 * fifty / 60:.0f} min")
+    return lines
+
+
+
+# ---------- middle-thumbnail test: does the score also order the middle videos? ----------------------------
+def spearman_rows(pr, rr) -> float:
+    """Spearman correlation from two rank vectors = Pearson correlation of the ranks."""
+    a, b = pr - pr.mean(), rr - rr.mean()
+    den = np.sqrt((a * a).sum() * (b * b).sum())
+    return float((a * b).sum() / den) if den > 0 else np.nan
+
+
+def middle_test(cfg, w: Writer, first_new: int, n_shuffles: int = 1000) -> list:
+    """Middle thumbnails (never used to train or evaluate M6): per channel, Spearman rho between p_top (fold model
+    that never saw the channel) and log(views ratio). Headline = mean rho over channels with a 95% t-interval;
+    check = ratios shuffled within each channel n_shuffles times (band and one-sided p); same for the new channels."""
+    plt = _plt()
+    sc = Scorer(cfg)
+    lines = [f"refit difference to predictions.csv: {sc.refit_diff:.4f} (rounding only if <= 0.0005)"]
+    mid = sc.df[sc.df.label == "middle"].copy()
+    mid["p_top"] = sc.stored_p(mid.video_id)
+    mid["log_ratio"] = np.log(mid.ratio.astype(float))
+    al = alias_info(cfg, sc.df.channel_handle, first_new).set_index("channel_handle")
+    rows, ranks = [], []
+    for c in sorted(mid.channel_handle.unique(), key=lambda h: al.alias[h]):      # channels in alias order
+        g = mid[mid.channel_handle == c]
+        if len(g) < 3:
+            continue
+        pr, rr = stats.rankdata(g.p_top), stats.rankdata(g.log_ratio)
+        rows.append(dict(alias=al.alias[c], new=bool(al.new[c]), n_middle=len(g), rho=spearman_rows(pr, rr)))
+        ranks.append((pr, rr))
+    per = pd.DataFrame(rows)
+    rng = np.random.default_rng(cfg["seed"])
+    sh = np.empty((n_shuffles, len(ranks)))
+    for i in range(n_shuffles):
+        sh[i] = [spearman_rows(pr, rng.permutation(rr)) for pr, rr in ranks]
+    summary = []
+    for view, m in (("all channels", np.ones(len(per), bool)), ("new channels", per.new.to_numpy())):
+        r = per.rho[m].to_numpy()
+        mean, lo, hi = mean_ci(r)
+        s = sh[:, m].mean(1)
+        p = (1 + (s >= mean - 1e-12).sum()) / (1 + n_shuffles)
+        summary.append(dict(view=view, channels=int(m.sum()), thumbnails=int(per.n_middle[m].sum()),
+                            mean_rho=mean, ci_low=lo, ci_high=hi, shuffled_mean=s.mean(),
+                            shuffled_low=np.quantile(s, 0.025), shuffled_high=np.quantile(s, 0.975), p_one_sided=p,
+                            channels_above_0=int((r > 0).sum()), n_shuffles=n_shuffles))
+    sm = pd.DataFrame(summary)
+    out = pd.concat([sm.assign(row="summary"), per.assign(row="channel", view=np.where(per.new, "new", "earlier"))],
+                    ignore_index=True)
+    cols = ["row", "view", "alias", "new", "channels", "thumbnails", "n_middle", "rho", "mean_rho", "ci_low",
+            "ci_high", "shuffled_mean", "shuffled_low", "shuffled_high", "p_one_sided", "channels_above_0",
+            "n_shuffles"]
+    w.csv(out[cols].round(4), "middle_test.csv", public=True)
+
+    fig, ax = plt.subplots(figsize=(9, 3.2))
+    jit = np.random.default_rng(0)                    # jitter only
+    for y, r in zip((1, 0), sm.itertuples()):
+        m = np.ones(len(per), bool) if r.view == "all channels" else per.new.to_numpy()
+        ax.add_patch(plt.Rectangle((r.shuffled_low, y - 0.3), r.shuffled_high - r.shuffled_low, 0.6,
+                                   color=LIGHT, zorder=0))
+        for new, face in ((False, "none"), (True, BLUE)):
+            q = per[m & (per.new.to_numpy() == new)]
+            ax.scatter(q.rho, y + jit.uniform(-0.22, 0.22, len(q)), s=20, facecolors=face,
+                       edgecolors=BLUE if new else GREY, linewidths=1, zorder=2)
+        ax.plot([r.ci_low, r.ci_high], [y + 0.38, y + 0.38], color=INK, lw=2, zorder=3)
+        ax.scatter([r.mean_rho], [y + 0.38], color=INK, s=30, zorder=3)
+        ax.text(1.005, y, f"mean {r.mean_rho:+.3f} ({r.ci_low:+.3f} to {r.ci_high:+.3f})\n"
+                          f"shuffled {r.shuffled_low:+.3f} to {r.shuffled_high:+.3f}, p = {r.p_one_sided:.3f}",
+                transform=ax.get_yaxis_transform(), va="center", fontsize=8, color=INK)
+    ax.axvline(0, color=GREY, ls=":", lw=1)
+    ax.set_yticks([1, 0])
+    ax.set_yticklabels([f"all {sm.channels[0]} channels", f"{sm.channels[1]} new channels"])
+    ax.set_ylim(-0.6, 1.6)
+    ax.set_xlabel("Spearman correlation inside a channel: model score (p_top) vs log(views ratio), middle thumbnails")
+    ax.set_title("dot = channel (filled = new, open = earlier) · black = mean with 95% bar over channels · "
+                 "grey = 95% of means with ratios shuffled inside channels", loc="left", fontsize=8,
+                 fontweight="normal", color=INK2)
+    a = sm.iloc[0]
+    ok = a.ci_low > 0
+    fig.suptitle(("Middle thumbnails: the model's score also orders ordinary videos" if ok else
+                  "Middle thumbnails: no evidence that the score orders ordinary videos")
+                 + f" (mean rho {a.mean_rho:+.3f})", x=0.01, ha="left", fontsize=10, fontweight="bold")
+    fig.tight_layout()
+    w.png(fig, "middle_test.png", public=True)
+    w.csv(mid[["video_id", "channel_handle", "p_top", "ratio"]], "middle_scores.csv", public=False)
+    lines.append("middle-thumbnail test:\n" + sm.round(4).to_string(index=False))
+    lines.append("reading: " + ("mean rho > 0 with the bar above 0: the model's top/bottom signal also "
+                                           "orders ordinary videos" if ok else "no evidence beyond the extremes"))
+    return lines
+
+
+
+# ---------- occlusion on the picture only (black bars never greyed) --------------------------------------
+# Single squares: the picture part of the 224 x 224 input (rows 49-175 for 320 x 180) is cut into COLS x ROWS squares
+# (see below). Each square is greyed alone (CLIP's mean colour); the change of the score is kept per square.
+# Deletion steps k = 1..5, each k its own result: the k most important squares of the map greyed together, compared
+# with k squares in random order and in the order of a noise model's map (model fit on labels shuffled inside
+# channels). "Drop" = how far the model's log-odds move away from its own call (towards the other side).
+# Validation = the planted test (a square we paste ourselves must be found). Occlusion results are reported only if
+# it passes. The deletion steps are a DESCRIPTION, not a validation: at k = 1 the map's square is by construction the
+# single square that moves the score most, so "map > random" at k = 1 is automatic; k = 2..5 are not automatic.
+# Model dependence (description): per thumbnail, rank correlation between the map of the real model and the map of
+# the noise model; near 0 = the map reflects what this model learned, not only how CLIP reacts to a grey square.
+COLS, ROWS, KMAX = 9, 5, 5      # 9 x 5 squares of about 25 px of the 224 input (about 36 x 36 px of the thumbnail):
+                                # one square covers up to about 2/3 of the 32 px planted square
+PLANTED_AUC = 0.9                     # the mini-model must detect the pasted square (else the test says nothing)
+PLANTED_HINT, PLANTED_RELIABLE = 0.55, 0.70   # hit-rate levels; below 0.55 but
+                                              # above chance = "signal, not usable per map"
+MAIN_SETS = ("confident-right top", "confident-right bottom", "confident-wrong top", "confident-wrong bottom")
+RED = (np.array([1.0, 0.0, 0.0]) - np.array([0.48145466, 0.4578275, 0.40821073])) / np.array(
+    [0.26862954, 0.26130258, 0.27577711])            # pure red in CLIP's normalised input
+
+
+def picture_squares(w: int = 320, h: int = 180, cols: int | None = None, rows: int | None = None) -> list:
+    """(top, bottom, left, right) of each square of the picture part of the 224 input, row by row."""
+    cols, rows = cols or COLS, rows or ROWS                      # the grid in use (set by --occ-grid)
+    lo, hi = visible_rows(w, h)
+    re = np.round(np.linspace(lo, hi, rows + 1)).astype(int)
+    ce = np.round(np.linspace(0, 224, cols + 1)).astype(int)
+    return [(re[r], re[r + 1], ce[c], ce[c + 1]) for r in range(rows) for c in range(cols)]
+
+
+def fill(x, i: int, box, value=None) -> None:
+    """Set the box of input i to CLIP's mean colour (0 after normalisation) or to `value` (3 numbers)."""
+    t, b, l, r = box
+    if value is None:
+        x[i, :, t:b, l:r] = 0
+    else:
+        for c in range(3):
+            x[i, c, t:b, l:r] = float(value[c])
+
+
+def logit_of(models: dict, mean: dict, F, channel) -> np.ndarray:
+    return models[channel].decision_function(np.asarray(F, "float64") - mean[channel])
+
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+
+def occlusion_sets(cfg, d: pd.DataFrame, group: int, n: int = 150) -> dict:
+    """The thumbnail sets (top/bottom only), at most n each, seed 42; confident = lowest / highest 20% in channel."""
+    c = reports.CONFIDENT
+    top, bot = d.label == "top", d.label == "bottom"
+    hi, lo = d["rank"] > 1 - c, d["rank"] <= c
+    masks = {"confident-right top": top & hi, "confident-right bottom": bot & lo,
+             "confident-wrong top": top & lo, "confident-wrong bottom": bot & hi,
+             "comparison = yes": d.get("has_comparison", pd.Series(False, index=d.index)).astype(bool),
+             f"g{group}": d.group == group}
+    rng = np.random.default_rng(cfg["seed"])
+    out = {}
+    for name, m in masks.items():
+        ids = d.video_id[m.to_numpy()].to_numpy()
+        out[name] = np.sort(rng.choice(ids, size=min(n, len(ids)), replace=False)) if len(ids) else ids
+    return out
+
+
+def latest_planted(cfg) -> str:
+    """'passed' / 'failed' / 'not run' from the newest planted test in outputs/<run>/viz/."""
+    notes = sorted((cfg["out"] / "viz").glob("*/notes_planted.txt"), key=lambda p: p.stat().st_mtime)
+    if not notes:
+        return "not run"
+    return "passed" if "PLANTED TEST PASSES" in notes[-1].read_text() else "failed"
+
+
+# ---------- planted test: can occlusion find a square that we put there ourselves? ------------------------
+def wilson(k: int, n: int, z: float = 1.96) -> tuple:
+    """95% range of a share k / n (Wilson interval)."""
+    p = k / n
+    c = (p + z * z / (2 * n)) / (1 + z * z / n)
+    h = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return c - h, c + h
+
+
+def square_map(encode, copy, x, sq, score) -> np.ndarray:
+    """Greying each square alone: score(original) - score(square greyed), one value per square.
+    encode: inputs → fingerprints · copy: (x, n) → n copies · score: fingerprints → numbers."""
+    xb = copy(x, 1 + len(sq))
+    for j, box in enumerate(sq):
+        fill(xb, j + 1, box)
+    L = score(encode(xb))
+    return L[0] - L[1:]
+
+
+def overlaps(sq, t, l, size) -> np.ndarray:
+    """Which squares overlap the box (t, l, size)."""
+    return np.array([b > t and a < t + size and r > l and le < l + size for a, b, le, r in sq])
+
+
+def planted(cfg, w: Writer, n_train: int = 400, n_test: int = 200, size: int = 32) -> list:
+    """A red square (size x size px of the 224 input, about 46 px of the thumbnail) is pasted at a random place of
+    the picture in half of n_train + n_test random thumbnails (seed 42). A mini-model of the same type as M6
+    (standard scaling + logistic regression, C = 0.1, on CLIP fingerprints) learns 'square or not' on n_train;
+    on the held-out pasted thumbnails occlusion must find the square.
+    Levels (top square on the pasted square): 95% range not above chance = no signal · above chance = signal, not
+    usable per map · >= PLANTED_HINT = usable as a hint · >= PLANTED_RELIABLE = reliable. Needs AUC >= PLANTED_AUC.
+    Occlusion results may be shown only from "usable as a hint" on."""
+    from .config import abs_path
+    plt = _plt()
+    t0 = time.time()
+    df = load_labeled(cfg)
+    rng = np.random.default_rng(cfg["seed"])
+    n = min(n_train + n_test, len(df))
+    pick = df.iloc[rng.choice(len(df), size=n, replace=False)].reset_index(drop=True)
+    has = np.zeros(n, bool)
+    has[rng.choice(n, size=n // 2, replace=False)] = True
+    lo, hi = visible_rows(320, 180)
+    pos = np.stack([rng.integers(int(np.ceil(lo)), int(hi) - size + 1, n), rng.integers(0, 224 - size + 1, n)], 1)
+    enc = Encoder(cfg)
+    F = []
+    for s in range(0, n, 50):
+        x = enc.load([abs_path(cfg, p) for p in pick.thumb_path[s:s + 50]])
+        for j in range(len(x)):
+            if has[s + j]:
+                t, l = pos[s + j]
+                fill(x, j, (t, t + size, l, l + size), RED)
+        F.append(enc.encode(x))
+    F = np.vstack(F)
+    n_tr = int(round(n * n_train / (n_train + n_test)))          # same share on small (fake) data
+    tr, te = np.arange(n) < n_tr, np.arange(n) >= n_tr
+    model = make_pipeline(StandardScaler(), LogisticRegression(C=0.1, max_iter=2000)).fit(F[tr], has[tr])
+    auc = roc_auc_score(has[te], model.decision_function(F[te])) if len(set(has[te])) == 2 else np.nan
+    sq = picture_squares()
+    rows, example = [], None
+    for i in np.where(te & has)[0]:
+        x = enc.load([abs_path(cfg, pick.thumb_path[i])])
+        t, l = pos[i]
+        fill(x, 0, (t, t + size, l, l + size), RED)
+        ev = square_map(enc.encode, enc.copy, x, sq, model.decision_function)   # how much greying lowers "square"
+        over = overlaps(sq, t, l, size)
+        top = int(np.argmax(ev))
+        rows.append(dict(hit_top1=bool(over[top]), hit_top3=bool(over[np.argsort(-ev)[:3]].any()),
+                         chance_top1=float(over.mean()), squares_on_paste=int(over.sum())))
+        if example is None:
+            example = (i, ev, over)
+    r = pd.DataFrame(rows)
+    hit = float(r.hit_top1.mean()) if len(r) else np.nan
+    chance = float(r.chance_top1.mean()) if len(r) else np.nan
+    lo95, hi95 = wilson(int(r.hit_top1.sum()), len(r)) if len(r) else (np.nan, np.nan)
+    if not auc >= PLANTED_AUC:
+        level = "test not usable (mini-model does not detect the square)"
+    elif not lo95 > chance:
+        level = "no signal"
+    elif hit < PLANTED_HINT:
+        level = "signal, not usable per map"
+    elif hit < PLANTED_RELIABLE:
+        level = "usable as a hint"
+    else:
+        level = "reliable"
+    ok = level in ("usable as a hint", "reliable")
+    summ = pd.DataFrame([dict(thumbnails_train=int(tr.sum()), thumbnails_test=int(te.sum()), pasted_test=len(r),
+                              square_px_of_224=size, grid=f"{COLS} x {ROWS}", detection_auc_test=auc,
+                              auc_limit=PLANTED_AUC, top1_on_square=hit, top1_low95=lo95, top1_high95=hi95,
+                              hint_level=PLANTED_HINT, reliable_level=PLANTED_RELIABLE, level=level,
+                              top3_on_square=float(r.hit_top3.mean()) if len(r) else np.nan,
+                              chance_top1=chance, usable=ok)])
+    w.csv(summ.round(4), "planted_summary.csv", public=True)
+    lines = ["planted test:\n" + summ.round(4).to_string(index=False),
+             ("PLANTED TEST PASSES" if ok else "PLANTED TEST FAILS") +
+             f" (level: {level}): grid {COLS} x {ROWS} · detection AUC {auc:.3f} (limit {PLANTED_AUC}) · top square "
+             f"on the pasted square {hit:.0%} (95% range {lo95:.0%}–{hi95:.0%}; chance {chance:.0%}; levels: hint "
+             f"{PLANTED_HINT:.0%}, reliable {PLANTED_RELIABLE:.0%}) · {time.time() - t0:.0f} s"]
+    if example is not None:                                      # local: one real thumbnail with the pasted square
+        i, ev, over = example
+        x = enc.load([abs_path(cfg, pick.thumb_path[i])])
+        t, l = pos[i]
+        fill(x, 0, (t, t + size, l, l + size), RED)
+        fig, (a1, a2) = plt.subplots(1, 2, figsize=(11, 3.6))
+        pic = input_picture(enc, x)
+        a1.imshow(pic[int(lo):int(hi)])
+        a1.set_title("thumbnail with the pasted red square (picture part of the CLIP input)", loc="left", fontsize=9)
+        a2.imshow(pic[int(lo):int(hi)])
+        draw_squares(a2, sq, ev, lo, signed=False)
+        a2.set_title("occlusion map of the mini-model (darker = greying this square lowers 'square' more)", loc="left",
+                     fontsize=9)
+        for a in (a1, a2):
+            a.set_xticks([])
+            a.set_yticks([])
+        fig.suptitle("LOCAL ONLY · planted test example", x=0.01, ha="left", fontsize=10, fontweight="bold")
+        fig.tight_layout()
+        w.png(fig, "planted_example_local.png", public=False)
+    return lines
+
+
+def input_picture(enc, x) -> np.ndarray:
+    """The normalised 224 x 224 input back to an RGB picture (what CLIP sees)."""
+    a = x[0] if enc.fake else x[0].cpu().numpy()
+    return np.clip(a.transpose(1, 2, 0) * Encoder.STD + Encoder.MEAN, 0, 1)
+
+
+def draw_squares(ax, sq, values, lo, signed=True, alpha=0.55):
+    """Colour each picture square by its value (signed: blue > 0, orange < 0; else one colour), to scale."""
+    from matplotlib.patches import Rectangle
+    lim = max(1e-12, float(np.abs(values).max()))
+    for (t, b, l, r), v in zip(sq, values):
+        if signed:
+            col, a = (BLUE if v > 0 else ORANGE), alpha * min(1, abs(v) / lim)
+        else:
+            col, a = BLUE, alpha * max(0, v) / lim
+        ax.add_patch(Rectangle((l - 0.5, t - lo - 0.5), r - l, b - t, color=col, alpha=a, lw=0))
+        ax.add_patch(Rectangle((l - 0.5, t - lo - 0.5), r - l, b - t, fill=False, ec="white", lw=0.3, alpha=0.6))
+
+
+# ---------- occlusion on the real model -------------------------------------------------------------------
+def occlusion(cfg, w: Writer, first_new: int, group: int = 9, n: int = 150) -> list:
+    from .config import abs_path
+    plt = _plt()
+    t0 = time.time()
+    sc = Scorer(cfg)
+    noise = sc.shuffled_models(1000)                             # one noise model (labels shuffled in channels)
+    d, _ = slice_table(cfg)
+    sets = occlusion_sets(cfg, d, group, n)
+    lab = sc.df.set_index("video_id")
+    sq = picture_squares()
+    lo, _ = visible_rows(320, 180)
+    enc = Encoder(cfg)
+    rng = np.random.default_rng(cfg["seed"])
+    vids = sorted(set(np.concatenate(list(sets.values())))) if sets else []
+    per, single = {}, {}
+    t1 = time.time()
+    for i, v in enumerate(vids):
+        ch = lab.channel_handle[v]
+        x = enc.load([abs_path(cfg, lab.thumb_path[v])])
+        xb = enc.copy(x, 1 + len(sq))
+        for j, box in enumerate(sq):
+            fill(xb, j + 1, box)
+        F = enc.encode(xb)
+        L = logit_of(sc.models, sc.mean, F, ch)
+        Ln = logit_of(noise, sc.mean, F, ch)
+        s, sn = (1.0 if L[0] >= 0 else -1.0), (1.0 if Ln[0] >= 0 else -1.0)
+        ev, evn = s * (L[0] - L[1:]), sn * (Ln[0] - Ln[1:])     # evidence for the model's own call per square
+        orders = {"map": np.argsort(-ev), "noise model": np.argsort(-evn), "random": rng.permutation(len(sq))}
+        xd = enc.copy(x, 3 * KMAX)
+        for o, order in enumerate(orders.values()):
+            for k in range(1, KMAX + 1):
+                for j in order[:k]:
+                    fill(xd, o * KMAX + k - 1, sq[j])
+        Ld = logit_of(sc.models, sc.mean, enc.encode(xd), ch).reshape(3, KMAX)
+        p0 = sigmoid(L[0])
+        per[v] = dict(drop=s * (L[0] - Ld), drop_p=s * (p0 - sigmoid(Ld)), call=s,
+                      rho_noise=spearman_rows(stats.rankdata(ev), stats.rankdata(evn)))
+        single[v] = dict(dp=p0 - sigmoid(L[1:]), ev=ev, p0=p0)    # dp > 0: greying lowered the score
+        if (i + 1) % 50 == 0 or i + 1 == len(vids):
+            el = time.time() - t1
+            print(f"  occluded {i + 1}/{len(vids)} · {el / 60:.1f} min · about "
+                  f"{el / (i + 1) * (len(vids) - i - 1) / 60:.1f} min left", flush=True)
+
+    # deletion steps: each k its own result (all occluded thumbnails), plus the same per set (descriptive)
+    names = ["map", "noise model", "random"]
+    drows = []
+    for set_name, ids in [("all occluded thumbnails", vids)] + list(sets.items()):
+        if not len(ids):
+            continue
+        D = np.stack([per[v]["drop"] for v in ids])               # thumbnails x 3 x 5 (log-odds)
+        Dp = np.stack([per[v]["drop_p"] for v in ids])
+        for k in range(KMAX):
+            row = dict(set=set_name, n=len(ids), k=k + 1)
+            for o, nm in enumerate(names):
+                row[f"drop_{nm.replace(' ', '_')}"] = float(D[:, o, k].mean())
+                row[f"drop_p_{nm.replace(' ', '_')}"] = float(Dp[:, o, k].mean())
+            for o, nm in ((1, "noise_model"), (2, "random")):
+                m_, l_, h_ = mean_ci(D[:, 0, k] - D[:, o, k])
+                row.update({f"map_minus_{nm}": m_, f"map_minus_{nm}_low": l_, f"map_minus_{nm}_high": h_})
+            drows.append(row)
+    dele = pd.DataFrame(drows)
+    allv = dele[dele.set == "all occluded thumbnails"]
+    rho = pd.DataFrame([dict(set=nm, n=len(ids), median_rho_real_vs_noise_map=float(np.median(
+        [per[v]["rho_noise"] for v in ids])), share_abs_rho_below_0_3=float(np.mean(
+        [abs(per[v]["rho_noise"]) < 0.3 for v in ids]))) for nm, ids in [("all occluded thumbnails", vids)]
+        + list(sets.items()) if len(ids)])
+
+    # single squares: per set, average change per square (descriptive) and what one square does
+    srows, cells = [], []
+    for set_name, ids in sets.items():
+        if not len(ids):
+            continue
+        dp = np.stack([single[v]["dp"] for v in ids])
+        top1 = np.array([np.abs(single[v]["dp"]).max() for v in ids])
+        srows.append(dict(set=set_name, n=len(ids), mean_abs_change_one_square=float(np.abs(dp).mean()),
+                          mean_largest_one_square=float(top1.mean()),
+                          share_largest_above_0_05=float((top1 > 0.05).mean()),
+                          mean_p_top=float(np.mean([single[v]["p0"] for v in ids]))))
+        A = dp.mean(0)
+        for j, (t, b, l, r) in enumerate(sq):
+            cells.append(dict(set=set_name, row=j // COLS, col=j % COLS, mean_change=A[j],
+                              mean_abs_change=float(np.abs(dp[:, j]).mean())))
+    summ, cells = pd.DataFrame(srows), pd.DataFrame(cells)
+    pl = latest_planted(cfg)
+    public = pl == "passed"
+    lines = [f"refit difference to predictions.csv: {sc.refit_diff:.4f}",
+             "sets: " + ", ".join(f"{k} {len(v)}" for k, v in sets.items()),
+             f"one square ({COLS} x {ROWS} grid, about {224 / COLS:.0f} px of the 224 input, about "
+             f"{320 / COLS:.0f} x {180 / ROWS:.0f} px of the thumbnail), score points:\n"
+             + summ.round(4).to_string(index=False),
+             "deletion steps, all occluded thumbnails (drop of the model's log-odds away from its call; "
+             "each k its own result):\n" + allv[["k", "n", "drop_map", "drop_noise_model", "drop_random",
+                                                "drop_p_map", "drop_p_random", "map_minus_random",
+                                                "map_minus_random_low", "map_minus_noise_model",
+                                                "map_minus_noise_model_low"]].round(4).to_string(index=False),
+             "(k = 1: the map's square is by construction the strongest single square, so map > random is "
+             "automatic there; k = 2..5 are not)",
+             "model dependence (rank correlation of the real map with the noise model's map, per thumbnail):\n"
+             + rho.round(4).to_string(index=False),
+             f"planted test (newest run): {pl} (the validation: occlusion is reported only if it passed)",
+             f"PUBLISHABLE: {'yes' if public else 'NO → everything stays local'}"]
+    w.csv(dele.round(5), "occlusion_deletion_steps.csv", public=public)
+    w.csv(summ.round(5), "occlusion_one_square.csv", public=public)
+    w.csv(rho.round(5), "occlusion_model_dependence.csv", public=public)
+    w.csv(cells.round(5), "occlusion_maps.csv", public=public)
+    np.savez(w.path("occlusion_per_thumbnail.npz", public=False), video_id=np.array(vids, dtype=str),
+             change_p=np.stack([single[v]["dp"] for v in vids]) if vids else np.zeros((0, len(sq))),
+             p_top=np.array([single[v]["p0"] for v in vids]))
+    deletion_figure(plt, w, dele, public)
+    maps_figure(plt, w, cells, summ, public)
+    lines += overlays(cfg, plt, w, sets, single, per, enc, lab, d, sq, lo)
+    lines.append(f"occlusion done in {time.time() - t0:.0f} s")
+    return lines
+
+
+def deletion_figure(plt, w, dele, public):
+    a = dele[dele.set == "all occluded thumbnails"]
+    fig, ax = plt.subplots(figsize=(8, 3.8))
+    ks = a.k.to_numpy()
+    for nm, col, mk, off in (("map", BLUE, "o", -0.12), ("noise_model", INK2, "s", 0), ("random", GREY, "^", 0.12)):
+        ax.scatter(ks + off, a[f"drop_{nm}"], color=col, marker=mk, s=45, label=nm.replace("_", " ") + " order",
+                   zorder=3)
+    for k, r in zip(ks, a.itertuples()):
+        ax.text(k, max(r.drop_map, r.drop_noise_model, r.drop_random) + 0.03,
+                f"vs random {r.map_minus_random:+.2f}\n({r.map_minus_random_low:+.2f} to {r.map_minus_random_high:+.2f})",
+                ha="center", fontsize=6.5, color=INK2)
+    ax.set_xticks(ks)
+    ax.set_xticklabels([f"k = {k}\nsquares greyed" for k in ks], fontsize=8)
+    ax.set_ylabel("drop of the model's log-odds\naway from its own call")
+    ax.legend(fontsize=8, frameon=False, loc="upper left")
+    ax.set_title(f"each k is its own result · n = {int(a.n.iloc[0])} thumbnails · black bars never greyed",
+                 loc="left", fontsize=8, fontweight="normal", color=INK2)
+    fig.suptitle("Deletion steps: greying the map's k most important squares vs k random squares", x=0.01, ha="left",
+                 fontsize=10.5, fontweight="bold")
+    fig.tight_layout()
+    w.png(fig, "occlusion_deletion_steps.png", public=public)
+
+
+def maps_figure(plt, w, cells, summ, public):
+    from matplotlib.colors import LinearSegmentedColormap
+    cmap = LinearSegmentedColormap.from_list("ob", [ORANGE, "white", BLUE])
+    names = list(summ.set)
+    lim = max(1e-9, float(np.abs(cells.mean_change).max()))
+    fig, axes = plt.subplots(3, 2, figsize=(10, 8))
+    for ax, name in zip(axes.ravel(), names):
+        A = cells[cells.set == name].sort_values(["row", "col"]).mean_change.to_numpy().reshape(ROWS, COLS)
+        ax.imshow(A, cmap=cmap, vmin=-lim, vmax=lim, aspect=(126 / ROWS) / (224 / COLS))
+        ax.set_xticks([])
+        ax.set_yticks([])
+        s = summ.set_index("set").loc[name]
+        ax.set_title(f"{name} (n = {int(s.n)}) · one square moves the score by {s.mean_abs_change_one_square:.3f} "
+                     f"on average", fontsize=8)
+    for ax in axes.ravel()[len(names):]:
+        ax.axis("off")
+    sm = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(-lim, lim))
+    fig.colorbar(sm, ax=axes, fraction=0.025, pad=0.02).set_label(
+        "average score change when the square is greyed\nblue: score fell (square pushed towards top)", fontsize=8)
+    fig.suptitle("Average occlusion maps (description only: objects sit in different places, so averages are "
+                 "expected to be flat)", x=0.01, ha="left", fontsize=10, fontweight="bold")
+    fig.text(0.01, 0.005, f"picture only (black bars never greyed) · {COLS} x {ROWS} squares of about {224 / COLS:.0f} px"
+             f" of the 224 input (about {320 / COLS:.0f} x {180 / ROWS:.0f} px of the 320 x 180 thumbnail) · no "
+             "thumbnails shown", fontsize=7.5, color=INK2)
+    w.png(fig, "occlusion_maps.png", public=public)
+
+
+def overlays(cfg, plt, w, sets, single, per, enc, lab, d, sq, lo, per_set: int = 2) -> list:
+    """LOCAL ONLY: random thumbnails (2 per confident set, seed 42) with their single-square map, and the deletion
+    steps k = 0..5 of the first one."""
+    from .config import abs_path
+    rng = np.random.default_rng(cfg["seed"])
+    pick = [(name, v) for name in MAIN_SETS if len(sets.get(name, []))
+            for v in rng.choice(sets[name], size=min(per_set, len(sets[name])), replace=False)]
+    if not pick:
+        return ["overlays: no thumbnails"]
+    hi = visible_rows(320, 180)[1]
+    dd = d.set_index("video_id")
+    fig, axes = plt.subplots(4, 2, figsize=(11, 12))
+    for ax, (name, v) in zip(axes.ravel(), pick):
+        pic = input_picture(enc, enc.load([abs_path(cfg, lab.thumb_path[v])]))[int(lo):int(hi)]
+        ax.imshow(pic)
+        draw_squares(ax, sq, single[v]["dp"], lo)
+        k = int(np.argmax(np.abs(single[v]["dp"])))
+        ax.set_title(f"{name} · {dd.alias[v]} · really {dd.label[v]} · score {single[v]['p0']:.2f}\n"
+                     f"largest single square: {single[v]['p0']:.2f} → {single[v]['p0'] - single[v]['dp'][k]:.2f}",
+                     fontsize=8.5, loc="left")
+        ax.set_xticks([])
+        ax.set_yticks([])
+    for ax in axes.ravel()[len(pick):]:
+        ax.axis("off")
+    fig.suptitle("LOCAL ONLY (thumbnails belong to their creators) · one square greyed at a time; blue = score fell "
+                 f"(pushed towards top), orange = score rose · squares to scale, about {320 / COLS:.0f} x {180 / ROWS:.0f} px", x=0.01, ha="left",
+                 fontsize=9, fontweight="bold")
+    fig.tight_layout()
+    w.png(fig, "occlusion_overlays_local.png", public=False)
+
+    name, v = pick[0]                                            # deletion steps of one thumbnail
+    x = enc.load([abs_path(cfg, lab.thumb_path[v])])
+    order = np.argsort(-single[v]["ev"])
+    fig, axes = plt.subplots(1, KMAX + 1, figsize=(16, 2.6))
+    p_k = [single[v]["p0"]] + list(single[v]["p0"] - per[v]["call"] * per[v]["drop_p"][0])
+    for k, ax in enumerate(axes):
+        xk = enc.copy(x, 1)
+        for j in order[:k]:
+            fill(xk, 0, sq[j])
+        ax.imshow(input_picture(enc, xk)[int(lo):int(hi)])
+        ax.set_title(f"k = {k}: score {p_k[k]:.2f}", fontsize=9)
+        ax.set_xticks([])
+        ax.set_yticks([])
+    fig.suptitle(f"LOCAL ONLY · deletion steps of one thumbnail ({name}): the map's k most important squares greyed",
+                 x=0.01, ha="left", fontsize=9.5, fontweight="bold")
+    fig.tight_layout()
+    w.png(fig, "occlusion_deletion_example_local.png", public=False)
+    return [f"overlays: {len(pick)} thumbnails + deletion example (local only)"]
+
+
+# ---------- clear occlusion figures from saved public tables (no new run) ---------------------------------
+SHORT = {"confident-right top": "right, top", "confident-right bottom": "right, bottom",
+         "confident-wrong top": "wrong, top", "confident-wrong bottom": "wrong, bottom", "comparison = yes": "comparison"}
+
+
+def occlusion_figures(cfg, w: Writer, sources: list) -> list:
+    """Three simple figures from the public tables of an occlusion run and its planted runs:
+    1 where the effect sits (share of the total effect per square), 2 deletion steps in score points,
+    3 planted test per grid. sources: viz folders (e.g. a3 a2 a1); every file is read, nothing is run."""
+    plt = _plt()
+    viz = cfg["out"] / "viz"
+    found = lambda name: [viz / s / "public" / name for s in sources if (viz / s / "public" / name).exists()]  # noqa
+    lines = []
+    m, d = found("occlusion_maps.csv"), found("occlusion_deletion_steps.csv")
+    if m:
+        cells = pd.read_csv(m[0])
+        names = list(dict.fromkeys(cells.set))
+        rows, cols = int(cells.row.max()) + 1, int(cells.col.max()) + 1
+        fig, axes = plt.subplots(2, 3, figsize=(10, 5.0), gridspec_kw=dict(hspace=0.35))
+        vmax = 0
+        shares = {}
+        for name in names:
+            c = cells[cells.set == name].sort_values(["row", "col"])
+            shares[name] = (c.mean_abs_change / c.mean_abs_change.sum()).to_numpy().reshape(rows, cols)
+            vmax = max(vmax, shares[name].max())
+        centre = [(r, k) for r in range(1, rows - 1) for k in range(cols // 3, cols - cols // 3)]
+        for ax, name in zip(axes.ravel(), names):
+            S = shares[name]
+            ax.imshow(S, cmap="Blues", vmin=0, vmax=vmax, aspect=(126 / rows) / (224 / cols))
+            cs = sum(S[r, k] for r, k in centre)
+            r0, k0 = min(r for r, _ in centre), min(k for _, k in centre)
+            nr, nk = len({r for r, _ in centre}), len({k for _, k in centre})
+            ax.add_patch(__import__("matplotlib").patches.Rectangle((k0 - 0.5, r0 - 0.5), nk, nr, fill=False,
+                                                                     ec=ORANGE, lw=2.2))   # the centre squares
+            ax.set_title(f"{SHORT.get(name, name)} · centre {100 * cs:.0f}% (even: {100 * len(centre) / (rows * cols):.0f}%)",
+                         fontsize=9)
+            ax.set_xticks([])
+            ax.set_yticks([])
+        for ax in axes.ravel()[len(names):]:
+            ax.axis("off")
+        even = len(centre) / (rows * cols)
+        fig.suptitle("Where the effect sits: darker = greying this square changes the score more", x=0.01,
+                     ha="left", fontsize=11, fontweight="bold")
+        fig.text(0.01, 0.01, f"orange frame = centre ({len(centre)} of {rows * cols} squares, so {100 * even:.0f}% of the "
+                 "effect if every square mattered equally) · darker = larger share of the set's total effect · picture "
+                 "only, no thumbnails", fontsize=8, color=INK2)
+        fig.subplots_adjust(left=0.02, right=0.98, top=0.86, bottom=0.08, hspace=0.35, wspace=0.05)
+        w.png(fig, "occlusion_where.png", public=True)
+        out = pd.DataFrame([dict(set=n, centre_share=sum(shares[n][r, k] for r, k in centre), even_share=even,
+                                 left_third=shares[n][:, :cols // 3].sum(), right_third=shares[n][:, -(cols // 3):].sum())
+                            for n in names]).round(4)
+        w.csv(out, "occlusion_where.csv", public=True)
+        lines.append("where:\n" + out.to_string(index=False))
+    if d:
+        a = pd.read_csv(d[0])
+        a = a[a.set == "all occluded thumbnails"].sort_values("k")
+        fig, ax = plt.subplots(figsize=(7, 3.6))
+        for col, nm, colr, mk in (("drop_p_map", "most important squares (map)", BLUE, "o"),
+                                  ("drop_p_noise_model", "noise model's squares", INK2, "s"),
+                                  ("drop_p_random", "random squares", GREY, "^")):
+            if col in a:
+                ax.plot(a.k, 100 * a[col], color=colr, marker=mk, lw=1.8, label=nm)
+                ax.text(a.k.iloc[-1] + 0.12, 100 * a[col].iloc[-1], f"{100 * a[col].iloc[-1]:.0f}", va="center",
+                        fontsize=9, color=colr)
+        ax.set_xticks(a.k)
+        ax.set_xlim(0.7, a.k.max() + 0.6)
+        ax.set_xlabel("number of squares covered together")
+        ax.set_ylabel("points the score moved\n(score from 0 to 100)")
+        ax.legend(frameon=False, fontsize=8.5, loc="upper left")
+        fig.suptitle(f"Covering the {int(a.k.max())} most important squares moves the score by "
+                     f"{100 * a.drop_p_map.iloc[-1]:.0f} points; {int(a.k.max())} random squares: "
+                     f"{100 * a.drop_p_random.iloc[-1]:.0f}", x=0.01, ha="left",
+                     fontsize=11, fontweight="bold")
+        ax.set_title(f"{int(a.n.iloc[0])} thumbnails · each number of squares is its own result · the first square is "
+                     "the strongest single square by definition", loc="left", fontsize=8, fontweight="normal",
+                     color=INK2)
+        fig.tight_layout()
+        w.png(fig, "occlusion_steps.png", public=True)
+        lines.append("steps (score points): map " + ", ".join(f"{v:.2f}" for v in a.drop_p_map)
+                     + " · random " + ", ".join(f"{v:.2f}" for v in a.drop_p_random))
+    pl = [pd.read_csv(p) for p in found("planted_summary.csv")]
+    pl = [t for t in pl if "grid" in t and "level" in t]                    # older planted tables are skipped
+    pl = pd.concat(pl).dropna(subset=["grid"]).drop_duplicates("grid") if pl else pd.DataFrame()
+    if len(pl):
+        pl = pl.assign(cells=[int(g.split(" x ")[0]) * int(g.split(" x ")[1]) for g in pl.grid]).sort_values("cells")
+        fig, ax = plt.subplots(figsize=(7, 3.6))
+        y = np.arange(len(pl))
+        for i, r in enumerate(pl.itertuples()):
+            ax.plot([r.top1_low95, r.top1_high95], [i, i], color=BLUE, lw=2)
+            ax.scatter([r.top1_on_square], [i], color=BLUE, s=50, zorder=3)
+            ax.scatter([r.chance_top1], [i], marker="|", color=INK2, s=200, zorder=3)
+            ax.text(0.01, i - 0.3, f"{100 * r.top1_on_square:.0f} of 100 (likely between {100 * r.top1_low95:.0f} and "
+                    f"{100 * r.top1_high95:.0f}; random guess {100 * r.chance_top1:.0f}) · {r.level}", ha="left",
+                    va="center", fontsize=8.5)
+        for x, t in ((pl.hint_level.iloc[0], "hint"), (pl.reliable_level.iloc[0], "reliable")):
+            ax.axvline(x, color=GREY, ls="--", lw=1)
+            ax.text(x, len(pl) - 0.45, t, ha="center", fontsize=8, color=INK2)
+        ax.set_yticks(y)
+        ax.set_yticklabels([f"{r.grid} squares\n(~{320 / int(r.grid.split(' x ')[0]):.0f} px of the thumbnail)"
+                            for r in pl.itertuples()], fontsize=8.5)
+        ax.set_xlim(0, 1)
+        ax.set_ylim(-0.7, len(pl) - 0.2)
+        ax.set_xticks([0, 0.2, 0.4, 0.6, 0.8, 1])
+        ax.set_xticklabels(["0", "20", "40", "60", "80", "100"])
+        ax.set_xlabel("out of 100 thumbnails with a pasted red square: how often the map points at it")
+        ax.set_title("dot = result, bar = likely range (95%) · | = random guess", loc="left", fontsize=8,
+                     fontweight="normal", color=INK2)
+        fig.suptitle("Planted test: can occlusion find a square we pasted ourselves?", x=0.01, ha="left",
+                     fontsize=11, fontweight="bold")
+        fig.tight_layout()
+        w.png(fig, "occlusion_planted.png", public=True)
+        w.csv(pl.drop(columns="cells").round(4), "occlusion_planted.csv", public=True)
+        lines.append("planted: " + "; ".join(f"{r.grid} {r.top1_on_square:.0%}" for r in pl.itertuples()))
+    return lines or [f"nothing found in {sources}"]
+
+
+
+# ---------- synthetic input → output example (public: drawn pictures, no real thumbnail) ------------------
+def draw_examples(folder: Path) -> list:
+    """Two drawn 320 x 180 pictures: A = two products side by side on a colourful background with 'VS';
+    B = one product on a plain grey background. Synthetic, made here; no real thumbnail."""
+    from PIL import Image, ImageDraw, ImageFont
+    font = ImageFont.load_default(size=40)
+    a = Image.new("RGB", (320, 180))
+    d = ImageDraw.Draw(a)
+    for x in range(320):                                          # colourful left-to-right gradient
+        t = x / 319
+        d.line([(x, 0), (x, 179)], fill=(int(120 + 130 * t), int(40 + 60 * t), int(200 - 150 * t)))
+    for x0, screen in ((40, (60, 200, 255)), (200, (255, 120, 80))):
+        d.rounded_rectangle((x0, 25, x0 + 80, 160), 12, fill=(25, 25, 30))
+        d.rounded_rectangle((x0 + 6, 33, x0 + 74, 152), 8, fill=screen)
+    d.text((160, 92), "VS", font=font, fill=(255, 230, 0), anchor="mm", stroke_width=3, stroke_fill=(0, 0, 0))
+    b = Image.new("RGB", (320, 180), (150, 150, 150))
+    d = ImageDraw.Draw(b)
+    d.rounded_rectangle((120, 25, 200, 160), 12, fill=(25, 25, 30))
+    d.rounded_rectangle((126, 33, 194, 152), 8, fill=(90, 90, 100))
+    out = []
+    for name, im in (("A: two products side by side, colourful", a), ("B: one product, plain grey background", b)):
+        p = folder / f"synthetic_{name[0]}.png"
+        im.save(p)
+        out.append((name, p))
+    return out
+
+
+def synthetic(cfg, w: Writer) -> list:
+    """Input → output on drawn pictures: the saved checker (trained on all top/bottom thumbnails, same settings as
+    M6; an unknown channel is centred with the average over all channels) gives a score 0-100, the nearest visual
+    group, and an occlusion map on the same squares as the occlusion check."""
+    import joblib
+    plt = _plt()
+    path = cfg["models"] / "checker.joblib"
+    if not path.exists():
+        return [f"synthetic example skipped: no checker at {path}"]
+    bnd = joblib.load(path)
+    mean = bnd["overall_mean"]
+    score = lambda F: bnd["model"].decision_function(np.asarray(F, "float64") - mean)   # noqa: E731
+    enc = Encoder(cfg)
+    sq = picture_squares()
+    lo, hi = visible_rows(320, 180)
+    rows, figs = [], []
+    for name, p in draw_examples(w.dir):
+        x = enc.load([p])
+        F = enc.encode(x)
+        L0 = float(score(F)[0])
+        ev = square_map(enc.encode, enc.copy, x, sq, score)        # log-odds change per square
+        p0 = float(sigmoid(L0))
+        dp = p0 - sigmoid(L0 - ev)                                  # > 0: covering lowered the score
+        g = (F[0] - mean) if bnd["group_centred"] else F[0]
+        C = bnd["group_centres"]
+        gi = int(np.argmax(C @ g / (np.linalg.norm(C, axis=1) * np.linalg.norm(g) + 1e-12)))
+        k = int(np.argmax(np.abs(dp)))
+        gid = bnd["group_ids"][gi]
+        grp = group_labels(cfg).get(gid, f"g{gid}")               # current display names (as in the results)
+        rows.append(dict(picture=name, score_0_100=round(100 * p0, 1), nearest_group=grp,
+                         largest_square_change_points=round(100 * float(dp[k]), 1)))
+        figs.append((name, x, dp, p0, grp, k))
+    w.csv(pd.DataFrame(rows), "synthetic_example.csv", public=True)
+    fig, axes = plt.subplots(len(figs), 2, figsize=(10, 2.9 * len(figs)))
+    for (name, x, dp, p0, grp, k), (a1, a2) in zip(figs, np.atleast_2d(axes)):
+        pic = input_picture(enc, x)[int(lo):int(hi)]
+        a1.imshow(pic)
+        a1.set_title(f"input · {name}", loc="left", fontsize=9)
+        a2.imshow(pic)
+        draw_squares(a2, sq, dp, lo)
+        a2.set_title(f"output · score {100 * p0:.0f} of 100 · nearest group {grp}\n"
+                     f"covering the strongest square: {100 * p0:.0f} → {100 * (p0 - dp[k]):.0f}", loc="left",
+                     fontsize=9)
+        for a in (a1, a2):
+            a.set_xticks([])
+            a.set_yticks([])
+    fig.suptitle("SYNTHETIC example (drawn pictures, not real thumbnails): input → model score → which part moved it",
+                 x=0.01, ha="left", fontsize=10.5, fontweight="bold")
+    fig.text(0.01, 0.005, "score: the model trained on all top/bottom thumbnails of the run; 50 = no lean, "
+             "above 50 = more like a channel's top thumbnails · blue square = covering it lowered the score, orange = "
+             "raised it · an illustration of the steps, not a finding", fontsize=7.5, color=INK2)
+    fig.tight_layout(rect=(0, 0.03, 1, 1))
+    w.png(fig, "synthetic_example.png", public=True)
+    return ["synthetic example:\n" + pd.DataFrame(rows).to_string(index=False)]
+
+
+TEST_PARTS = ("facts", "middle", "planted", "occlusion", "occlusion-figures", "synthetic")
+PUBLISH_TESTS = {  # clear figures (from --part occlusion-figures) + the tables behind them
+    "occlusion_where.png": "figures/occlusion_where.png", "occlusion_where.csv": "tables/occlusion_where.csv",
+    "occlusion_steps.png": "figures/occlusion_steps.png",
+    "occlusion_planted.png": "figures/occlusion_planted.png", "occlusion_planted.csv": "tables/occlusion_planted.csv",
+    "occlusion_deletion_steps.csv": "tables/occlusion_deletion_steps.csv",
+    "occlusion_one_square.csv": "tables/occlusion_one_square.csv",
+    "occlusion_model_dependence.csv": "tables/occlusion_model_dependence.csv",
+    "occlusion_maps.csv": "tables/occlusion_maps.csv",
+    "synthetic_example.png": "figures/synthetic_example.png", "synthetic_example.csv": "tables/synthetic_example.csv"}
+
+
+def set_grid(grid: str | None) -> None:
+    """--occ-grid '14x8' (about 16 px squares) or '9x5' (about 25 px, the default)."""
+    global COLS, ROWS
+    if grid:
+        COLS, ROWS = (int(v) for v in grid.lower().split("x"))
+
+
+def run_tests(cfg, w: Writer, part: str, first_new: int, occ_group: int = 9, occ_n: int = 150,
+              occ_grid: str | None = None, sources: list | None = None) -> Path:
+    set_grid(occ_grid)
+    if part == "facts":
+        notes = facts(cfg, w)
+    elif part == "middle":
+        notes = middle_test(cfg, w, first_new)
+    elif part == "planted":
+        notes = planted(cfg, w)
+    elif part == "occlusion-figures":
+        notes = occlusion_figures(cfg, w, sources or [])
+    elif part == "synthetic":
+        notes = synthetic(cfg, w)
+    else:
+        notes = occlusion(cfg, w, first_new, group=occ_group, n=occ_n)
+    notes += privacy_check(w, load_labeled(cfg))
+    w.text("\n".join(notes) + "\n", f"notes_{part}.txt", public=False)
     print("\n".join(notes))
     print(f"\nnew files ({len(w.written)}):")
     for p in w.written:

@@ -1,0 +1,8 @@
+set,n,median_rho_real_vs_noise_map,share_abs_rho_below_0_3
+all occluded thumbnails,804,0.01845,0.77363
+confident-right top,150,0.02879,0.8
+confident-right bottom,150,0.0137,0.79333
+confident-wrong top,150,0.03478,0.74
+confident-wrong bottom,150,-0.02767,0.77333
+comparison = yes,150,0.01436,0.78667
+g9,116,0.02055,0.75
