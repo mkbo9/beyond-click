@@ -1,0 +1,271 @@
+set,row,col,mean_change,mean_abs_change
+confident-right top,0,0,0.00688,0.02108
+confident-right top,0,1,0.02155,0.03632
+confident-right top,0,2,0.02604,0.04029
+confident-right top,0,3,0.01368,0.03109
+confident-right top,0,4,0.01511,0.03639
+confident-right top,0,5,0.01734,0.03915
+confident-right top,0,6,0.01808,0.03778
+confident-right top,0,7,0.01438,0.03259
+confident-right top,0,8,0.00345,0.0205
+confident-right top,1,0,0.01292,0.02755
+confident-right top,1,1,0.014,0.03379
+confident-right top,1,2,0.01382,0.03405
+confident-right top,1,3,0.02498,0.04081
+confident-right top,1,4,0.01228,0.03166
+confident-right top,1,5,0.01556,0.0371
+confident-right top,1,6,0.02159,0.03954
+confident-right top,1,7,0.01699,0.03742
+confident-right top,1,8,0.02029,0.03146
+confident-right top,2,0,0.00474,0.02358
+confident-right top,2,1,0.01037,0.03224
+confident-right top,2,2,0.02197,0.04271
+confident-right top,2,3,0.02997,0.04668
+confident-right top,2,4,0.02537,0.04053
+confident-right top,2,5,0.01169,0.03243
+confident-right top,2,6,0.028,0.04511
+confident-right top,2,7,0.01746,0.03659
+confident-right top,2,8,0.01106,0.02484
+confident-right top,3,0,0.00917,0.01909
+confident-right top,3,1,0.016,0.03249
+confident-right top,3,2,0.01796,0.03395
+confident-right top,3,3,0.00923,0.03016
+confident-right top,3,4,0.01661,0.03424
+confident-right top,3,5,0.01637,0.0369
+confident-right top,3,6,0.02121,0.04039
+confident-right top,3,7,0.01786,0.03316
+confident-right top,3,8,0.01122,0.02086
+confident-right top,4,0,0.00873,0.01965
+confident-right top,4,1,0.02166,0.03239
+confident-right top,4,2,0.02059,0.034
+confident-right top,4,3,0.01224,0.02746
+confident-right top,4,4,0.01141,0.02402
+confident-right top,4,5,0.02227,0.03404
+confident-right top,4,6,0.01883,0.03081
+confident-right top,4,7,0.02083,0.02957
+confident-right top,4,8,0.00372,0.01558
+confident-right bottom,0,0,-0.00982,0.02217
+confident-right bottom,0,1,-0.01594,0.03107
+confident-right bottom,0,2,-0.01629,0.03465
+confident-right bottom,0,3,-0.0183,0.03756
+confident-right bottom,0,4,-0.01527,0.03383
+confident-right bottom,0,5,-0.00849,0.02726
+confident-right bottom,0,6,-0.01056,0.02728
+confident-right bottom,0,7,-0.00443,0.02381
+confident-right bottom,0,8,-0.00772,0.01557
+confident-right bottom,1,0,-0.00492,0.01774
+confident-right bottom,1,1,-0.01588,0.03231
+confident-right bottom,1,2,-0.01523,0.03442
+confident-right bottom,1,3,-0.01804,0.03816
+confident-right bottom,1,4,-0.03043,0.04853
+confident-right bottom,1,5,-0.02153,0.03464
+confident-right bottom,1,6,-0.01546,0.03154
+confident-right bottom,1,7,-0.01098,0.02989
+confident-right bottom,1,8,-0.00164,0.01687
+confident-right bottom,2,0,-0.00362,0.0171
+confident-right bottom,2,1,-0.01283,0.02895
+confident-right bottom,2,2,-0.00897,0.02413
+confident-right bottom,2,3,-0.01254,0.02567
+confident-right bottom,2,4,-0.02329,0.03819
+confident-right bottom,2,5,-0.00956,0.03072
+confident-right bottom,2,6,-0.01767,0.03847
+confident-right bottom,2,7,-0.00909,0.02829
+confident-right bottom,2,8,-0.00323,0.01658
+confident-right bottom,3,0,-0.00045,0.0171
+confident-right bottom,3,1,-0.00843,0.02757
+confident-right bottom,3,2,-0.01327,0.02952
+confident-right bottom,3,3,-0.0102,0.02849
+confident-right bottom,3,4,-0.0226,0.03329
+confident-right bottom,3,5,-0.0151,0.03099
+confident-right bottom,3,6,-0.00782,0.02681
+confident-right bottom,3,7,-0.0058,0.02372
+confident-right bottom,3,8,0.00034,0.01513
+confident-right bottom,4,0,-0.00131,0.01526
+confident-right bottom,4,1,-0.00219,0.02033
+confident-right bottom,4,2,-0.00133,0.0221
+confident-right bottom,4,3,-0.00099,0.01886
+confident-right bottom,4,4,-0.01011,0.0228
+confident-right bottom,4,5,-0.0064,0.02152
+confident-right bottom,4,6,-0.00387,0.02401
+confident-right bottom,4,7,0.00114,0.01823
+confident-right bottom,4,8,0.00099,0.01292
+confident-wrong top,0,0,-0.01498,0.03345
+confident-wrong top,0,1,-0.02282,0.04307
+confident-wrong top,0,2,-0.02304,0.04975
+confident-wrong top,0,3,-0.01629,0.03963
+confident-wrong top,0,4,-0.02696,0.04687
+confident-wrong top,0,5,-0.01926,0.04017
+confident-wrong top,0,6,-0.02372,0.04616
+confident-wrong top,0,7,-0.01177,0.03745
+confident-wrong top,0,8,-0.01122,0.02701
+confident-wrong top,1,0,-0.00805,0.03399
+confident-wrong top,1,1,-0.01256,0.03838
+confident-wrong top,1,2,-0.02398,0.04575
+confident-wrong top,1,3,-0.01877,0.04287
+confident-wrong top,1,4,-0.02467,0.04854
+confident-wrong top,1,5,-0.00948,0.03341
+confident-wrong top,1,6,-0.02807,0.04591
+confident-wrong top,1,7,-0.01101,0.04018
+confident-wrong top,1,8,-0.0018,0.0269
+confident-wrong top,2,0,-0.00435,0.02979
+confident-wrong top,2,1,-0.01303,0.03865
+confident-wrong top,2,2,-0.01687,0.04707
+confident-wrong top,2,3,-0.01193,0.04345
+confident-wrong top,2,4,-0.01417,0.04454
+confident-wrong top,2,5,-0.0152,0.04316
+confident-wrong top,2,6,-0.01902,0.04426
+confident-wrong top,2,7,-0.01302,0.03954
+confident-wrong top,2,8,-0.00326,0.02666
+confident-wrong top,3,0,-0.0015,0.02469
+confident-wrong top,3,1,-0.01024,0.0316
+confident-wrong top,3,2,-0.01191,0.0361
+confident-wrong top,3,3,-0.01669,0.03916
+confident-wrong top,3,4,-0.01532,0.0388
+confident-wrong top,3,5,-0.01238,0.03771
+confident-wrong top,3,6,-0.01122,0.04235
+confident-wrong top,3,7,-0.00966,0.03798
+confident-wrong top,3,8,-0.00046,0.02252
+confident-wrong top,4,0,-0.00035,0.02202
+confident-wrong top,4,1,-0.00278,0.02988
+confident-wrong top,4,2,-0.01162,0.04057
+confident-wrong top,4,3,-0.02425,0.04534
+confident-wrong top,4,4,-0.01578,0.03382
+confident-wrong top,4,5,0.00369,0.02302
+confident-wrong top,4,6,0.00439,0.02772
+confident-wrong top,4,7,0.0005,0.0268
+confident-wrong top,4,8,0.00118,0.0186
+confident-wrong bottom,0,0,0.01075,0.02851
+confident-wrong bottom,0,1,0.02734,0.04457
+confident-wrong bottom,0,2,0.03377,0.05172
+confident-wrong bottom,0,3,0.02718,0.04356
+confident-wrong bottom,0,4,0.0133,0.03447
+confident-wrong bottom,0,5,0.01711,0.03587
+confident-wrong bottom,0,6,0.03083,0.04728
+confident-wrong bottom,0,7,0.02502,0.0408
+confident-wrong bottom,0,8,0.00532,0.02418
+confident-wrong bottom,1,0,0.01438,0.02764
+confident-wrong bottom,1,1,0.01327,0.03861
+confident-wrong bottom,1,2,0.02112,0.04201
+confident-wrong bottom,1,3,0.01113,0.03878
+confident-wrong bottom,1,4,0.01745,0.04451
+confident-wrong bottom,1,5,0.03079,0.04832
+confident-wrong bottom,1,6,0.02879,0.04654
+confident-wrong bottom,1,7,0.02279,0.04018
+confident-wrong bottom,1,8,0.00863,0.02435
+confident-wrong bottom,2,0,0.01332,0.02258
+confident-wrong bottom,2,1,0.0181,0.03699
+confident-wrong bottom,2,2,0.0217,0.03945
+confident-wrong bottom,2,3,0.01819,0.04046
+confident-wrong bottom,2,4,0.01324,0.04164
+confident-wrong bottom,2,5,0.02254,0.04415
+confident-wrong bottom,2,6,0.02236,0.04204
+confident-wrong bottom,2,7,0.02451,0.03748
+confident-wrong bottom,2,8,0.01121,0.02395
+confident-wrong bottom,3,0,0.0141,0.02641
+confident-wrong bottom,3,1,0.02358,0.03652
+confident-wrong bottom,3,2,0.01956,0.03954
+confident-wrong bottom,3,3,0.01686,0.03602
+confident-wrong bottom,3,4,0.0137,0.03495
+confident-wrong bottom,3,5,0.02784,0.0471
+confident-wrong bottom,3,6,0.02518,0.04337
+confident-wrong bottom,3,7,0.01799,0.03164
+confident-wrong bottom,3,8,0.01356,0.02327
+confident-wrong bottom,4,0,0.00599,0.01817
+confident-wrong bottom,4,1,0.02925,0.03834
+confident-wrong bottom,4,2,0.04167,0.05153
+confident-wrong bottom,4,3,0.02212,0.03644
+confident-wrong bottom,4,4,0.0154,0.03387
+confident-wrong bottom,4,5,0.03013,0.04179
+confident-wrong bottom,4,6,0.03297,0.04276
+confident-wrong bottom,4,7,0.02813,0.03551
+confident-wrong bottom,4,8,0.00702,0.0205
+comparison = yes,0,0,-0.00105,0.04131
+comparison = yes,0,1,0.01528,0.0697
+comparison = yes,0,2,0.02211,0.06348
+comparison = yes,0,3,0.01609,0.05334
+comparison = yes,0,4,0.00189,0.05807
+comparison = yes,0,5,-0.01014,0.05676
+comparison = yes,0,6,0.01346,0.06214
+comparison = yes,0,7,0.01358,0.05986
+comparison = yes,0,8,0.00082,0.03598
+comparison = yes,1,0,-0.00019,0.0449
+comparison = yes,1,1,0.00929,0.06701
+comparison = yes,1,2,0.00436,0.06805
+comparison = yes,1,3,0.00357,0.06215
+comparison = yes,1,4,-0.01076,0.05965
+comparison = yes,1,5,0.00387,0.05748
+comparison = yes,1,6,0.0019,0.0615
+comparison = yes,1,7,0.00277,0.05504
+comparison = yes,1,8,0.00854,0.04374
+comparison = yes,2,0,-0.00255,0.04454
+comparison = yes,2,1,-0.00085,0.06019
+comparison = yes,2,2,0.00127,0.07208
+comparison = yes,2,3,0.00238,0.06638
+comparison = yes,2,4,-0.00419,0.05895
+comparison = yes,2,5,0.00422,0.05887
+comparison = yes,2,6,-0.00221,0.07045
+comparison = yes,2,7,0.00063,0.06378
+comparison = yes,2,8,0.00881,0.04441
+comparison = yes,3,0,0.00326,0.04015
+comparison = yes,3,1,0.01458,0.05419
+comparison = yes,3,2,0.01111,0.06684
+comparison = yes,3,3,0.01916,0.06323
+comparison = yes,3,4,0.0041,0.0571
+comparison = yes,3,5,-2e-05,0.06182
+comparison = yes,3,6,-0.00162,0.06778
+comparison = yes,3,7,0.01259,0.0511
+comparison = yes,3,8,0.01299,0.04185
+comparison = yes,4,0,0.00512,0.03567
+comparison = yes,4,1,0.02571,0.05431
+comparison = yes,4,2,0.02677,0.06422
+comparison = yes,4,3,0.0251,0.05827
+comparison = yes,4,4,0.0051,0.04416
+comparison = yes,4,5,0.01144,0.05436
+comparison = yes,4,6,0.01552,0.06738
+comparison = yes,4,7,0.01926,0.0568
+comparison = yes,4,8,0.0071,0.03246
+g9,0,0,0.01426,0.0597
+g9,0,1,0.02742,0.07769
+g9,0,2,0.01836,0.08873
+g9,0,3,-0.00328,0.07887
+g9,0,4,-0.02184,0.06933
+g9,0,5,-0.00508,0.06342
+g9,0,6,0.01656,0.06104
+g9,0,7,0.01632,0.06521
+g9,0,8,0.01601,0.05157
+g9,1,0,0.02471,0.06007
+g9,1,1,0.02394,0.0669
+g9,1,2,0.01302,0.07585
+g9,1,3,-0.00599,0.07881
+g9,1,4,-0.03718,0.07595
+g9,1,5,-0.02127,0.07717
+g9,1,6,-0.00572,0.05722
+g9,1,7,-7e-05,0.05525
+g9,1,8,0.02041,0.04362
+g9,2,0,0.01237,0.05011
+g9,2,1,0.0045,0.05931
+g9,2,2,0.00317,0.06221
+g9,2,3,-0.01342,0.07909
+g9,2,4,-0.01792,0.08379
+g9,2,5,-0.02806,0.07925
+g9,2,6,0.00759,0.06395
+g9,2,7,0.00947,0.06847
+g9,2,8,0.02467,0.05813
+g9,3,0,0.0165,0.04587
+g9,3,1,9e-05,0.06206
+g9,3,2,0.00014,0.0614
+g9,3,3,0.00513,0.06723
+g9,3,4,-0.02278,0.08236
+g9,3,5,-0.00807,0.0771
+g9,3,6,-0.00143,0.08101
+g9,3,7,0.02342,0.07307
+g9,3,8,0.02248,0.04759
+g9,4,0,0.02421,0.04688
+g9,4,1,0.0355,0.05226
+g9,4,2,0.02528,0.05928
+g9,4,3,0.00833,0.05941
+g9,4,4,-0.00785,0.04978
+g9,4,5,0.00826,0.06207
+g9,4,6,0.04101,0.06686
+g9,4,7,0.0427,0.06244
+g9,4,8,0.00732,0.04058

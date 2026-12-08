@@ -34,11 +34,36 @@ All settings (video rules, models, element questions with their exact wording, s
 ## 5. Understanding the model
 **Phase I — how does it behave (black box)?** Per channel AUC next to the model's own shuffled check; the comparison with both rules and both views; how often the model is right by its confidence (tenths of its score inside each channel); the model's mean score and AUC inside every slice (element yes / no, each group) with a 95% bar over channels; per-channel spread of key rows. A *confident error* is a top thumbnail among the 20% the model ranks lowest in its channel, or a bottom thumbnail among the 20% it ranks highest (about 20% with no signal).
 
-**Phase II — what did it learn?** All on channel-centred CLIP fingerprints, the model's own input:
+**Phase II — what did it learn?** The first two on channel-centred CLIP fingerprints, the model's own input; occlusion on the image:
 | Technique | Method | Question |
 |---|---|---|
 | Representation map | UMAP of raw vs channel-centred fingerprints; share of each thumbnail's 10 nearest neighbours that come from its own channel | does the input space encode the channel more than top/bottom? |
 | Look-alikes, k-nearest neighbours | for each top/bottom thumbnail the 10 most similar top/bottom thumbnails of *other* channels; kNN score = share of top among them; per-channel AUC next to 200 within-channel shuffles; agreement with the model's p_top | is a prediction backed by similar thumbnails that were top elsewhere? |
-A targets table checks what both techniques say about the Phase I targets (the comparison slice, the Apple group where the model is below chance, the groups with the most confident errors). Charts and tables: `results/run-v1/figures/`, `tables/` (written by `run_explain.py --part publish`).
+| Occlusion | the picture (not the black bars) cut into 9 × 5 squares; each square greyed alone (CLIP's mean colour), change of p_top from the model that never saw the channel; then the 1–5 most important squares greyed together next to random squares and a shuffled-label model's squares. Checked first on thumbnails with a red square pasted on purpose (a model of the same type learns to detect it; the map must find it) | which part of a thumbnail moves its score? |
+A targets table checks what the techniques say about the Phase I targets (the comparison slice, the Apple group where the model is below chance, the groups with the most confident errors). Charts and tables: `results/run-v1/figures/`, `tables/` (written by `run_explain.py --part publish` and `--part publish-tests`).
 
 Findings, limitations and the list of result files: [results/run-v1/RESULTS.md](../results/run-v1/RESULTS.md).
+
+## 6. How the model is trained and tested
+1. **Top and bottom.** For every video: views ÷ the median views of the channel's 20 uploads closest in time (the *views ratio*). Inside each channel the highest 20% are *top*, the lowest 20% *bottom*; the middle 60% are not used to train or test the model.
+2. **Fingerprint.** The 320 × 180 thumbnail gets black bars to make it square (nothing is cropped), is resized to 224 × 224 and goes through CLIP ViT-B/32, a frozen image model (we never train it). Out come 512 numbers, scaled to length 1.
+3. **Channel centring.** Each channel's average fingerprint (over all its thumbnails, without using any label) is subtracted. This removes the channel's own "house style", which otherwise is the strongest pattern.
+4. **The model.** The 512 numbers are standardised, then a logistic regression turns a weighted sum of them into a score from 0 to 1 (top-likelihood). C = 0.1 means strong regularisation: the weights are kept small because there are only 2,678 top/bottom thumbnails for 512 numbers.
+5. **Testing on unseen channels (cross-validation by channel).** The 37 channels are split into 5 groups of 7–8 channels. The model learns on 4 groups and scores the 5th; this is repeated 5 times, so every thumbnail is scored exactly once by a model that never saw any thumbnail of its channel.
+6. **AUC per channel.** The chance that a random top thumbnail of the channel gets a higher score than a random bottom one (0.5 = coin flip, 1 = perfect), averaged over channels.
+7. **Shuffled check.** Top and bottom are shuffled inside each channel and steps 4–6 are repeated, 1,000 times. This shows what "no pattern" looks like; p = share of shuffles at least as good as the real result.
+8. **Two comparison models.** The same steps on the element answers only (element-only model) and on fingerprints without centring (raw model).
+9. **The top-vs-bottom comparison (no model).** For every element and group: share among a channel's top thumbnails − share among its bottom ones, averaged over channels, with a 95% interval over channels; a shuffle test inside channels (5,000 shuffles) and the Benjamini–Hochberg correction for testing many rows (10%). A *finding* needs q < 0.10 and a 95% interval that excludes 0; rows present in fewer than 2% or more than 95% of the thumbnails are not tested.
+10. **Checker.** A final model on all top/bottom thumbnails scores any new thumbnail; a channel that is not in the data is centred with the average over all channels.
+
+## 7. One picture through the model (synthetic example)
+A drawn picture (not a real thumbnail) goes through the same steps: fingerprint → centring with the average over all channels → the checker's score (0–100; 50 = no lean) → the nearest visual group → an occlusion map on the same 9 × 5 squares (which part moved the score). Real thumbnails are not shown publicly (section 8). `run_explain.py --part synthetic`.
+
+![Synthetic example: input, score and occlusion map](../results/run-v1/figures/synthetic_example.png)
+
+## 8. Data, privacy and what is published
+- **Collected** with the YouTube Data API v3 and our own key: for public videos of the chosen channels, video id, title, upload date, duration, view count and the 320 × 180 thumbnail.
+- **Stored only locally** (git-ignored folders) and refreshed or deleted within 30 days, following the storage limits of the [YouTube API Services Developer Policies](https://developers.google.com/youtube/terms/developer-policies) and the [Terms of Service](https://developers.google.com/youtube/terms/api-services-terms-of-service).
+- **Never published:** thumbnails, titles, view counts, video ids, per-video tables, channel names or handles. Thumbnails and titles belong to their creators.
+- **Published:** code, settings, tests and aggregated results only: averages over channels, counts and per-channel model scores, with channels as `ch01, ch02, …`; charts without thumbnails; synthetic pictures made by the code.
+- **To reproduce:** collect the data yourself with your own API key (README).

@@ -1,0 +1,7 @@
+set,n,mean_abs_change_one_square,mean_largest_one_square,share_largest_above_0_05,mean_p_top
+confident-right top,150,0.03249,0.17348,0.92,0.90469
+confident-right bottom,150,0.02653,0.17136,0.82667,0.06823
+confident-wrong top,150,0.03678,0.23794,0.93333,0.09637
+confident-wrong bottom,150,0.03708,0.19641,0.92667,0.90273
+comparison = yes,150,0.05625,0.24237,0.97333,0.55357
+g9,116,0.06462,0.25665,0.92241,0.571
