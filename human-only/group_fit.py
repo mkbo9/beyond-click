@@ -63,7 +63,7 @@ def show_conv1_weights(model, x_by: int = 8, y_by: int = 8, verbose: bool = Fals
         ax.set_title(f"{i}")
     plt.suptitle(f"First {x_by * y_by} patch-embedding filters")  # for clip there's 768 in total
     plt.tight_layout()
-    plt.savefig(f"human-only/results/vistransform_convolution_weights.jpg", dpi=500, bbox_inches="tight")
+    plt.savefig(f"human-only/results/vistransform_convolution_weights.png", dpi=500, bbox_inches="tight")
     if verbose:
         plt.show()
     plt.close()
@@ -86,7 +86,7 @@ def show_visual_posembed_cosim(model, verbose: bool = False):
     plt.xlabel("Patch position")
     plt.ylabel("Patch position")
     plt.tight_layout()
-    plt.savefig(f"human-only/results/vistransform_positional_embeddings_byposition.jpg", dpi=500, bbox_inches="tight")
+    plt.savefig(f"human-only/results/vistransform_positional_embeddings_byposition.png", dpi=500, bbox_inches="tight")
     if verbose:
         plt.show()
     plt.close()
@@ -97,7 +97,7 @@ def show_visual_posembed_cosim(model, verbose: bool = False):
         ax.axis("off")
         # ax.set_title(f"position: {i//7, i%7}")
     plt.suptitle(f"Positional embedding similarity (patch-dependent)")
-    plt.savefig(f"human-only/results/vistransform_positional_embeddings_bypatch.jpg", dpi=500, bbox_inches="tight")
+    plt.savefig(f"human-only/results/vistransform_positional_embeddings_bypatch.png", dpi=500, bbox_inches="tight")
     if verbose:
         plt.show()
     plt.close()
@@ -141,7 +141,7 @@ def show_visual_residual_blocks(model, preprocess, device, video_id: str,
                 ax.set_title(f"Block {k}, pca")
             ax.axis('off')
     plt.tight_layout()
-    plt.savefig(f"human-only/results/vistransform_resblocks_hooked_thumbnail.jpg", dpi=500, bbox_inches="tight")
+    plt.savefig(f"human-only/results/vistransform_resblocks_hooked_thumbnail.png", dpi=500, bbox_inches="tight")
     if verbose:
         plt.show()
     plt.close()
@@ -169,7 +169,7 @@ def group_scatterplot(df: pd.DataFrame, verbose=False):
     ax.set_ylabel("map_y")
     ax.legend(loc="best", fontsize="small")
     plt.tight_layout()
-    plt.savefig(f"human-only/results/groups_scatterplot.jpg", dpi=500, bbox_inches="tight")
+    plt.savefig(f"human-only/results/groups_scatterplot.png", dpi=500, bbox_inches="tight")
     if verbose:
         plt.show()
     plt.close()
@@ -226,7 +226,7 @@ def lowest_analysis(df: pd.DataFrame, verbose=False):
         ax[2].axis('off')
         ax[2].set_title(
             f"nearest element: {row["nearest_group"]} with membership: %{row["nearest_membership"]*100:.2f}")
-    plt.savefig(f"human-only/results/groups_lowestonly_compared.jpg", dpi=500, bbox_inches="tight")
+    plt.savefig(f"human-only/results/groups_lowestonly_compared.png", dpi=500, bbox_inches="tight")
     if verbose:
         plt.show()
     plt.close()
