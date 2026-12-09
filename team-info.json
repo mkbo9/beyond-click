@@ -6,7 +6,7 @@
       "first_name": "Mihail",
       "last_name": "Last",
       "email": "k12342321@students.jku.at",
-      "github_user": "no-github-username"
+      "github_user": "mkbo9"
     },
     {
       "student_id": "k12455643",
@@ -16,11 +16,18 @@
       "github_user": "matimarecki"
     },
     {
-      "student_id": "k11111111",
-      "first_name": "Friend First",
-      "last_name": "Friend Last",
+      "student_id": "k12534888",
+      "first_name": "Joshua",
+      "last_name": "Last",
       "email": "friend@mail.com",
-      "github_user": "friend-github-username"
+      "github_user": "Airjosh1"
+    },
+    {
+      "student_id": "k12245259",
+      "first_name": "Berk",
+      "last_name": "Yumuk",
+      "email": "friend@mail.com",
+      "github_user": "BerkYumuk"
     }
   ]
 }
