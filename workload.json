@@ -2,19 +2,24 @@
   "team_name": "ViSiTaLl",
   "students": [
     {
-      "first_name": "Mihail",
-      "last_name": "Last",
-      "workload": 0.33
+      "first_name": "Mikhail",
+      "last_name": "k12342321",
+      "workload": 0.39
     },
     {
       "first_name": "Mateusz",
       "last_name": "Marecki",
-      "workload": 0.33
+      "workload": 0.24
     },
     {
-      "first_name": "Friend First",
-      "last_name": "Friend Last",
-      "workload": 0.33
+      "first_name": "Joshua",
+      "last_name": "k12534888",
+      "workload": 0.19
+    },
+    {
+      "first_name": "Berk",
+      "last_name": "Yumuk",
+      "workload": 0.18
     }
   ]
 }

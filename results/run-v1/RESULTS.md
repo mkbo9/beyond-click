@@ -5,11 +5,12 @@ Back to the [README](../../README.md) · how it works: [OVERVIEW.md](../../docs/
 37 channels of consumer tech reviews, 6,656 thumbnails; a channel's top 20% (1,339 thumbnails) compared with its bottom 20% (1,339). Association only: "appears more often in top thumbnails", never "causes".
 
 ## Main findings
-- **Two products side by side** (+8.8 points) and **colourful thumbnails** (+6.8) appear more often among a channel's top videos; both hold on the 24 channels never used during development.
-- **Faces, big text, a product in hand, smiling:** no consistent difference between top and bottom thumbnails.
+- **Two products side by side** (+8.7 points) and **colourful thumbnails** (+6.8) appear more often among a channel's top videos; both hold on the 24 channels never used during development. This is an association: comparison videos may also differ in topic and title, so the design cannot be separated from what the video is about.
+- **Faces, big text, a product in hand, smiling:** no consistent difference between top and bottom thumbnails; if they help, the effect is small or differs from channel to channel.
 - **Visual groups** mostly follow the product type (laptops, home gadgets, lifestyle scenes), so group differences are partly topic, not design.
-- **The model** that sees only the thumbnail tells a channel's top from its bottom videos better than chance on channels it never saw, but weakly: AUC 0.596 (coin flip 0.5; new channels 0.593).
-- **What it relies on:** many small cues, not one rule. Look-alikes from other channels predict better than the model (0.637), and each thumbnail's score depends on its own small region of the picture, with no common spot.
+- **The model** that sees only the thumbnail tells a channel's top from its bottom videos better than chance on channels it never saw, but weakly: AUC 0.596 (coin flip 0.5; new channels 0.593). It is not a tool to predict how a single video will do.
+- **Every channel must be compared with itself:** in the raw fingerprints a channel's own look is the strongest pattern; removing it makes top and bottom easier to separate (0.596 vs 0.577 without).
+- **No single winning element:** the signal is spread over many small cues. Look-alikes from other channels predict better than the model (0.637), and the part of the picture that moves the score differs between thumbnails.
 
 ## Settings
 All settings were published before the final run (commit `a90101e`), except the minimum share (5% → 2%), lowered after the first results to keep the same ~50-thumbnail minimum on the larger dataset; results under both values are reported. "Confirmed" = holds on the 24 new channels alone. Details of both: [OVERVIEW.md, section 4](../../docs/OVERVIEW.md#4-run-v1-two-views-and-one-disclosed-change).
@@ -19,7 +20,7 @@ Share among top − share among bottom, in percentage points, averaged over chan
 
 | Row | All 37 channels | 24 new channels | Published rule (5%) | Rule 2% |
 |---|---|---|---|---|
-| comparison: two products side by side | **+8.8** (+4.0, +13.5) | +8.4 (+2.1, +14.7) | confirmed, more in top | confirmed |
+| comparison: two products side by side | **+8.7** (+4.0, +13.5) | +8.4 (+2.1, +14.7) | confirmed, more in top | confirmed |
 | colourfulness (measured) | **+6.8** (+1.7, +11.9) | +8.4 (+1.2, +15.6) | confirmed, more in top | confirmed |
 | g17: laptop product shot, colourful screen | +6.3 (+2.2, +10.4) | +6.9 (+1.1, +12.6) | confirmed, more in top | confirmed |
 | g1: PC case / device studio shot | −4.0 (−6.9, −1.2) | −4.6 (−8.1, −1.0) | confirmed, more in bottom | confirmed |
@@ -28,7 +29,7 @@ Share among top − share among bottom, in percentage points, averaged over chan
 | g15: home gadgets (robot vacuums etc.) | −4.1 (−7.4, −0.8) | −5.4 (−10.1, −0.7) | not tested | confirmed after the share fix |
 | outdoor scene | −2.5 (−4.9, −0.1) | −1.6 (−5.0, +1.7) | more in bottom, not confirmed | not confirmed |
 
-- The two elements are the style-level evidence. Groups g1, g13, g15, g17 partly reflect the product type (topic), not only the design. g15 and g21 became testable only with the 2% rule, which was set after the first results, so they are weaker evidence.
+- The two elements are the style-level evidence. Groups g1, g13, g15, g17 partly reflect the product type (topic), not only the design.
 - **No consistent difference** (all 37 channels, 95% bar): face +3.0 (−1.4, +7.5) · big text +1.2 (−3.5, +5.8) · product in hand +1.8 (−5.3, +9.0) · smiling −2.2 (−6.8, +2.4) · several products +0.6 (−3.8, +5.0) · question text −0.8 (−3.5, +1.9). Any real difference is likely smaller than the upper end of these bars, and channels disagree.
 
 ![Top vs bottom, both rules](figures/top_vs_bottom.png)
@@ -48,22 +49,22 @@ The signal is real but weak: the model ranks a channel's top thumbnail above a b
 ![Model vs its shuffled check](figures/model_vs_shuffled.png)
 
 ## How the model behaves (Phase I)
-Every thumbnail was scored by a model that never saw its channel. Among the 10% of each channel's thumbnails the model finds most top-like, 62% are really top; among the 10% it finds most bottom-like, 34% (no signal: 50%). It gives higher scores to the cues the comparison found (two products side by side: mean score 0.570 vs 0.475 without), and it fails inside some product-type groups (Apple products: AUC 0.38, below chance).
+Every thumbnail was scored by a model that never saw its channel. Among the 10% of each channel's thumbnails the model finds most top-like, 62% are really top; among the 10% it finds most bottom-like, 34% (no signal: 50%). It gives higher scores to the cues the comparison found (two products side by side: mean score 0.570 vs 0.475 without); inside a single product-type group the measure is often too small to read (lowest: Apple products, AUC 0.38, but measured on only 4 channels, 95% bar 0.04–0.71).
 
 ![How often the model is right](figures/model_right_by_confidence.png)
 
 ## What the model learned (Phase II)
 The map and the look-alikes work on the model's own input (channel-centred CLIP fingerprints); occlusion changes the image itself.
 
-- *Representation map:* raw thumbnails group by channel (43% of a thumbnail's 10 nearest neighbors come from its own channel; chance 3%); after removing each channel's average look still 29%. After centering, top and bottom thumbnails form top- or bottom-leaning areas more often than chance (63% of them sit in such an area; 36% with labels shuffled within channels, 95% range 30–43%). The top-leaning areas hold smartwatches, excited presenters with phone screens and one channel's news-show template; the bottom-leaning areas hold home gadgets, lifestyle scenes and handheld game consoles: mostly product type, in line with the group results.
-- *Look-alikes from other channels (k-nearest neighbors):* for each thumbnail, the share of top among its 10 most similar thumbnails of other channels. This simple score separates top from bottom better than the model (AUC **0.637** vs 0.596; shuffled 0.501, p = 0.005; 0.640 on the new channels, above chance in 22 of 24) and agrees with it only partly (rank correlation 0.37). Looking like thumbnails that did well elsewhere goes with top; the signal is many small similarities, not one rule.
-- *Occlusion: which part of a thumbnail moves its score?* We cover one part of the picture with a grey square (the picture is cut into 9 × 5 squares of about 36 × 36 px; the black bars around it are never covered) and measure how much the model's score changes. The score runs from 0 to 100.
+- *Representation map:* raw thumbnails group by channel (43% of a thumbnail's 10 nearest neighbours come from its own channel; chance 3%); after removing each channel's average look still 29%. After centring, top and bottom thumbnails form top- or bottom-leaning areas more often than chance (63% of them sit in such an area; 36% with labels shuffled within channels, 95% range 30–43%). The top-leaning areas hold smartwatches, excited presenters with phone screens and one channel's news-show template; the bottom-leaning areas hold home gadgets, lifestyle scenes and handheld game consoles: mostly product type, in line with the group results.
+- *Look-alikes from other channels (k-nearest neighbours):* for each thumbnail, the share of top among its 10 most similar thumbnails of other channels. This simple score separates top from bottom better than the model (AUC **0.637** vs 0.596; shuffled 0.501, p = 0.005; 0.640 on the new channels, above chance in 22 of 24) and agrees with it only partly (rank correlation 0.37). Looking like thumbnails that did well elsewhere goes with top.
+- *Occlusion: which part of a thumbnail moves its score?* One square of the picture (9 × 5 grid) is greyed and the change of the model's score (0–100) is measured; method: [OVERVIEW.md, section 5](../../docs/OVERVIEW.md#5-understanding-the-model).
   - *Can the method be trusted?* We pasted a red square into thumbnails and trained a small model of the same type to spot it. Occlusion pointed at the red square in 57 of 100 thumbnails (a random guess: 11 of 100; with smaller squares: 41 of 100). So one map is a useful hint, not proof.
   - *Result (804 thumbnails):* covering the 5 most important squares moves the score by 42 points on average; covering 5 random squares by 6 points. "Moves" = away from what the model decided, towards the other side (e.g. a top-like score of 90 falls to about 48). Each thumbnail's score depends on a small part of the picture.
-  - That part is different in every thumbnail: there is no common spot (the middle of the picture holds about the share it would hold by chance).
+  - That part differs between thumbnails: there is no common spot (the middle of the picture holds about the share it would hold by chance).
   - The maps come from what the model learned: a model trained on shuffled labels gives unrelated maps.
 
-| Technique | What it says | Two products side by side | Apple products (model below chance) |
+| Technique | What it says | Two products side by side | Apple products (lowest model score; only 4 channels) |
 |---|---|---|---|
 | Model behaviour (Phase I) | scores the cues the comparison found higher | mean score 0.570 vs 0.475; AUC inside 0.55 | AUC 0.38 |
 | Representation map | the channel's own look is the strongest structure | – | – |
@@ -75,15 +76,9 @@ The map and the look-alikes work on the model's own input (channel-centred CLIP 
 
 ![Look-alikes vs the model](figures/lookalikes_vs_model.png)
 
-## What it means
-- **For thumbnails in this niche:** showing two products side by side and using strong colors go together with a channel's better-performing videos, across many channels. This is an association: comparison videos may also differ in topic and title, so the design cannot be separated from what the video is about.
-- **Popular advice is not universal:** faces, big text and a product in hand do not appear more often in top thumbnails across these channels; if they help, the effect is small or differs from channel to channel.
-- **Every channel must be compared with itself:** in the raw fingerprints a channel's own look is the strongest pattern; only after removing it do top and bottom thumbnails separate at all.
-- **The thumbnail carries a real but small signal:** the model ranks a top thumbnail above a bottom one of the same channel about 60% of the time. It is not a tool to predict how a single video will do.
-- **There is no single winning element:** the signal is spread over many small cues (look-alikes beat the model; occlusion finds a different key region in every thumbnail).
-
 ## Limitations
 - Association only, never cause; topic, title and upload timing also affect views.
+- The minimum share was lowered from 5% to 2% after the first results; results under both values are reported, and g15 and g21 are confirmed only under the lowered value (weaker evidence).
 - Visual groups mostly follow product type, and some groups are one channel's style, so a group difference may be the topic, not the design.
 - One niche; with 37 channels only differences of roughly 4–7 percentage points can be shown.
 - The element labeller makes mistakes: it misses many small faces (30% of thumbnails marked "face", about half really show one), so face differences are underestimated. Its accuracy was measured for 3 elements on 40 thumbnails of the first run, checked by hand; the label file was lost before run v1, so there is no accuracy figure on run v1 thumbnails.
@@ -93,7 +88,7 @@ The map and the look-alikes work on the model's own input (channel-centred CLIP 
 - Thumbnails can change after upload; the pipeline sees the current one.
 - The 24 new channels come from the same collection as the others: the new-channel view is blind to the development of the pipeline, but it is not an independent collection.
 - The 13 earlier channels were checked against the channel rules for the report only; they were kept because their earlier results had already been seen.
-- **Limited data:** 37 channels and 2,678 compared thumbnails. An extra check on the middle videos (neither top nor bottom; the model never used them) found that the model's score lines up with their views only very weakly (correlation 0.06, where 0 = no link and 1 = perfect), and not clearly on the 24 new channels alone; with this amount of data such a weak link can be neither confirmed nor ruled out.
+- **Limited data:** 37 channels and 2,678 compared thumbnails. An extra check on the middle videos (neither top nor bottom) found no clear link on the 24 new channels alone, so it is not counted as a finding.
 - Occlusion maps are a hint: the method found a pasted red square in 57 of 100 thumbnails. The square size was chosen in that test, which uses no top/bottom information.
 
 ## Improvements to perform better (not tested)
@@ -106,7 +101,7 @@ The map and the look-alikes work on the model's own input (channel-centred CLIP 
 7. **Cause, not only association:** only A/B tests of thumbnails on live videos can show whether a thumbnail change causes more views.
 
 ## Result files
-Aggregated only: channels as ch01…, no thumbnails, titles, handles or per-video data. Effects in points (share among top − share among bottom, averaged over channels, 95% interval over channels); AUC per channel, averaged (0.5 = coin flip); every model score comes from a model that never saw the channel. Files next to this page: `figures/` (charts), `tables/` (numbers).
+Aggregated only: channels as ch01…, no thumbnails, titles, handles or per-video data. Files next to this page: `figures/` (charts), `tables/` (numbers).
 
 | Chart (`figures/`) | Table (`tables/`) | Question |
 |---|---|---|
