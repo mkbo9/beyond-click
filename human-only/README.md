@@ -23,7 +23,7 @@ The functions implemented are as follows:
 How to run:
 `uv run ./human-only/group_fit.py`
 or with additional arguments:
-`uv run ./human-only/group_fit.py --video_id 1_7bguKufio --block_ids 1 2 3 4 --verbose false`
+`uv run ./human-only/group_fit.py --video_id 1_7bguKufio --block_ids 1 2 3 4 --verbose`
 From the project root.
 
 # knn_neighbours.py
