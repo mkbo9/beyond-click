@@ -12,7 +12,7 @@ A small research pipeline that compares each channel's top and bottom videos by 
 - **One picture through the model:** a drawn example (no real thumbnail) shows the input, the model's score and which part of the picture moved it: [OVERVIEW, section 7](docs/OVERVIEW.md#7-one-picture-through-the-model-synthetic-example).
 
 ## Key results (run v1)
-In 37 tech-review channels, thumbnails of a channel's top videos more often show **two products side by side** (+8.8 points) and are **more colourful** (+6.8); both patterns hold on 24 channels never used during development. Faces, big text and a product in hand show no consistent difference. A model that sees only the thumbnail tells top from bottom on unseen channels better than chance, but weakly (AUC 0.596; shuffled check 0.500).
+In 37 tech-review channels, thumbnails of a channel's top videos more often show **two products side by side** (+8.7 points) and are **more colourful** (+6.8); both patterns hold on 24 channels never used during development. Faces, big text and a product in hand show no consistent difference. A model that sees only the thumbnail tells top from bottom on unseen channels better than chance, but weakly (AUC 0.596; shuffled check 0.500).
 
 All findings, charts and limitations: **[results/run-v1/RESULTS.md](results/run-v1/RESULTS.md)**. How the pipeline works: **[docs/OVERVIEW.md](docs/OVERVIEW.md)**.
 
@@ -66,8 +66,7 @@ The first real run downloads CLIP ViT-B/32 (~0.6 GB) and SmolVLM2-2.2B (~4.5 GB)
 | local only (git-ignored) | `data/`, `outputs/`, `models/`, `logs/`, `.fake_run/`, `.env`, `channels.local.yaml` |
 
 ## Data note
-The repository contains code, settings, tests and aggregated results only: no thumbnails, titles, view counts, channel handles or per-video files. Thumbnails and titles belong to their creators, and the YouTube API Services terms limit how long API data may be stored and who may see it. Channels appear as `ch01, ch02, …` in public results. To reproduce, collect the data with your own API key.
-Details: [OVERVIEW.md, section 8](docs/OVERVIEW.md#8-data-privacy-and-what-is-published).
+The repository contains code, settings, tests and aggregated results only; no thumbnails, titles, view counts, channel handles or per-video files. To reproduce, collect the data with your own API key. Details: [OVERVIEW.md, section 8](docs/OVERVIEW.md#8-data-privacy-and-what-is-published).
 
 ## Contributing
 - Never commit data or anything derived per video: `data/`, `outputs/`, `models/`, `logs/`, `.fake_run/`, thumbnails, titles, view counts, video ids, channel handles, `.env`, `channels.local.yaml` (most are git-ignored).
