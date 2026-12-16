@@ -1,40 +1,47 @@
 # Human-only part
 
 Content:
-- a nearest-neighbour view of thumbnail fingerprints (code + figure)
-- a short log: time spent, where it got stuck, what was looked up
-- a comparison with the AI-assisted version of the same view
-- a visualization of parts of the AI-model used in other parts of the project
+- a nearest-neighbour view of thumbnail fingerprints (`knn_neighbours.py`, results in `results/`)
+- a short log: what was done, where it got stuck, what was looked up (`LOG.md`)
+- a comparison with the model and with the AI-assisted look-alike analysis in `results/run-v1/`
 
+Written by an outside contributor without generative AI. Maintainer changes after review
+(channel aliases, noise band on top/bottom only, output folders, summary tables, chart layout)
+are separate commits in the history; the kNN method is unchanged.
 
-# group_fit.py
+## knn_neighbours.py
 
-This file contains functions that visualize the model CLIP that is used in other parts of the project. It *requires* true data, that means completing a run of the project to at least the end of m3. Resulting plots are always saved in ./human-only/results
+For each thumbnail, the kNN score is the average closeness (CLIP fingerprints, centred once
+over all thumbnails) to its 10 nearest **top** thumbnails from **other** channels. Per channel,
+the AUC shows how well this score separates the channel's top thumbnails from its bottom ones
+(0.5 = chance). The same is done for the model score (`p_top`) for comparison. Each AUC has a
+95% band from 200 within-channel label shuffles (seed 42).
 
-The functions implemented are as follows:
-- load_model_forvis()
-- show_conv1_weights(model, x_by, y_by, verbose)
-- show_visual_posembed_cosim(model, verbose)
-- show_visual_residual_blocks(model, preprocess, device, video_id, block_ids, verbose)
-- group_scatterplot(df, verbose)
-- lowest_analysis(df, verbose)
-- various helper functions
+How to run (from the project root, after a full run up to M6):
 
-How to run:
-`uv run ./human-only/group_fit.py`
-or with additional arguments:
-`uv run ./human-only/group_fit.py --video_id 1_7bguKufio --block_ids 1 2 3 4 --verbose`
-From the project root.
+    uv run python human-only/knn_neighbours.py --root . --run v1 --k 10
 
-# knn_neighbours.py
+On the fake demo data: `--root .fake_run --run fake`.
 
-This file contains functions that aim to compare the strength of the classifier head, to a regular k-Nearest-Neighbors algorithm (or Neighbours. american vs british english). It deals in datasets generated past m4_group, so make sure you have passed that part in your runs.
+Outputs:
+- `human-only/results/` (public, channels as ch01, ch02, …): `knn_channels.png`,
+  `knn_vs_model.png`, `knn_channels.csv`, `knn_summary.csv`
+- `outputs/run-<id>/human-only/knn_scores.csv` (local, one row per thumbnail, git-ignored)
 
-For each video thumbnail, it calculates the KNN score to neighbors that are not from the same channel, and that are labeled as 'top'. Based on that score, we can then calculate AUC and compare that to the model's predictions. The resulting datasets are saved to `root/outputs/run-runid/human-only` (some manual directory adding may be required), and the plots will be saved to ./human-only/results
+## Results (run v1, 37 channels, top/bottom thumbnails)
 
-How to run:
-`uv run ./human-only/knn_neighbours.py`. Take care to use the british-english version. With additional arguments:
-`uv run ./human-only/knn_neighbours.py --root ./.fake_run --k 5 --run fake --verbose`; That would be a run on fake data.
+- kNN mean AUC **0.605**, model **0.596**: both separate top from bottom above chance.
+- Difference kNN − model per channel **+0.009** (95% −0.023 to +0.040): about equal.
+- Rank agreement (Spearman) between the two scores **0.28**: they often rank different
+  thumbnails high, so they partly use different cues.
+- For comparison, the AI-assisted look-alike analysis (share of top among the 10 nearest
+  thumbnails from other channels, fingerprints centred per channel) reaches **0.637**: a
+  different scoring rule under different design choices, with a similar result.
 
-#### Results
-KNN keeps up with the classification head quite nicely. It does at times lag behind in speed, but produces results that are comparable, and sometimes even better, than the model. Its weaknesses are highly specific thumbnails.
+How to read the charts:
+- `knn_channels.png`: one dot per channel (top: kNN, bottom: model); the grey bar is that
+  channel's chance range; a diamond = above chance for that channel.
+- `knn_vs_model.png`: both scores per channel side by side; the grey line shows the gap.
+
+Limitation: each channel has only a few dozen top and bottom thumbnails, so single-channel
+AUCs vary a lot; the mean over channels is the result.
