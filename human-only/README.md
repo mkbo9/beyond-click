@@ -5,9 +5,9 @@ Content:
 - a short log: what was done, where it got stuck, what was looked up (`LOG.md`)
 - a comparison with the model and with the AI-assisted look-alike analysis in `results/run-v1/`
 
-Written by an outside contributor without generative AI. Maintainer changes after review
-(channel aliases, noise band on top/bottom only, output folders, summary tables, chart layout)
-are separate commits in the history; the kNN method is unchanged.
+Written without generative AI. Changes after review (channel aliases, noise band on
+top/bottom only, output folders, summary tables, chart layout) are separate commits in the
+history; the kNN method is unchanged.
 
 ## knn_neighbours.py
 
