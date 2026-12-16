@@ -1,0 +1,2 @@
+run,k,channels,thumbnails_top_bottom,knn_auc_mean,knn_auc_low,knn_auc_high,model_auc_mean,model_auc_low,model_auc_high,diff_mean,diff_low,diff_high,knn_channels_above_band,model_channels_above_band,spearman_knn_model
+v1-hum,10,37,2678,0.6046,0.5691,0.6401,0.5959,0.5666,0.6252,0.0087,-0.0225,0.04,12,14,0.2827
