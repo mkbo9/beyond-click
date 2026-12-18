@@ -1,7 +1,7 @@
 # Beyond Click
 
 **Which thumbnail styles and elements appear more often in a channel's top videos than in its bottom ones?**
-A small research pipeline that compares each channel's top and bottom videos by their thumbnails, and tests the patterns with a model on channels it has never seen. Stage 1: thumbnails of consumer tech review channels. Works with the YouTube Data API.
+A research pipeline that compares each channel's top and bottom videos by their thumbnails, and tests the patterns with a model on channels it has never seen. Stage 1: thumbnails of consumer tech review channels. Uses the YouTube Data API.
 
 ![Beyond Click: dataset, models and analysis](docs/images/overview.png)
 
@@ -66,7 +66,7 @@ The first real run downloads CLIP ViT-B/32 (~0.6 GB) and SmolVLM2-2.2B (~4.5 GB)
 | local only (git-ignored) | `data/`, `outputs/`, `models/`, `logs/`, `.fake_run/`, `.env`, `channels.local.yaml` |
 
 ## Data note
-The repository contains code, settings, tests and aggregated results only; no thumbnails, titles, view counts, channel handles or per-video files. To reproduce, collect the data with your own API key. Details: [OVERVIEW.md, section 8](docs/OVERVIEW.md#8-data-privacy-and-what-is-published).
+The repository contains code, settings, tests and aggregated results only; no thumbnails, titles, view counts, channel handles or per-video files. To reproduce, collect the data with your own API key. Stored API data is deleted or refreshed within 30 days, as the API policy requires; the published tables are aggregated results of one collection run and may be refreshed. Details: [OVERVIEW.md, section 8](docs/OVERVIEW.md#8-data-privacy-and-what-is-published).
 
 ## Contributing
 - Never commit data or anything derived per video: `data/`, `outputs/`, `models/`, `logs/`, `.fake_run/`, thumbnails, titles, view counts, video ids, channel handles, `.env`, `channels.local.yaml` (most are git-ignored).
